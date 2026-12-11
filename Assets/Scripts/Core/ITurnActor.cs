@@ -13,6 +13,12 @@ namespace DungeonCore
         bool IsAlive { get; }
 
         /// <summary>
+        /// 행동하려면 외부 입력이 필요한 액터(플레이어)면 true.
+        /// TurnManager는 이 액터가 다시 행동할 차례가 되면 처리를 멈추고 입력을 기다린다.
+        /// </summary>
+        bool WaitsForInput { get; }
+
+        /// <summary>
         /// 이 액터의 턴 차례가 왔을 때 호출됨.
         /// 플레이어는 입력을 기다리고, 몬스터는 AI로 즉시 행동을 결정한다.
         /// 코루틴으로 만든 이유: 애니메이션 재생이 끝날 때까지 다음 턴 계산을 미루기 위함.

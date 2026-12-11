@@ -67,6 +67,7 @@ namespace DungeonCore
         public int Speed => 100 + (Combatant?.SpeedBonus ?? 0) + (Talents?.SpeedBonus ?? 0);
         public float Energy { get; set; }
         public bool IsAlive => Combatant.IsAlive;
+        public bool WaitsForInput => true;
 
         /// <summary>
         /// 선택된 캐릭터 클래스의 외형(스프라이트/애니메이션)을 플레이어에 적용.

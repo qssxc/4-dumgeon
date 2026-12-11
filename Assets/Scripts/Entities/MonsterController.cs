@@ -6,8 +6,8 @@ namespace DungeonCore
 {
     /// <summary>
     /// 최소 AI: 플레이어가 감지 범위 안에 있으면 다가가고, 인접하면 공격.
-    /// 이동은 A* 없이 "거리를 줄이는 방향" 그리디 방식으로 처리 (1단계에서는 충분).
-    /// 나중에 통로가 복잡해지면 Pathfinder 클래스로 교체.
+    /// 플레이어와 같은 규칙(8방향 이동/공격, 코너 컷팅 금지)을 따른다.
+    /// 추적은 Pathfinder(BFS)로 벽을 돌아가고, 경로가 없으면 거리를 줄이는 그리디로 폴백.
     /// </summary>
     [RequireComponent(typeof(SpriteRenderer))]
     public class MonsterController : MonoBehaviour, ITurnActor
@@ -32,6 +32,7 @@ namespace DungeonCore
         public int Speed => Data.speed;
         public float Energy { get; set; }
         public bool IsAlive => Combatant.IsAlive;
+        public bool WaitsForInput => false;
 
         public void Init(MonsterData data, DungeonMap dungeonMap, PlayerController playerRef, Vector2Int startPos)
         {
@@ -132,7 +133,7 @@ namespace DungeonCore
         // ── 근접(기본): 인접하면 공격, 아니면 다가감 ─────────────────────────
         private IEnumerator ActMelee(int distToPlayer)
         {
-            if (distToPlayer == 1)
+            if (IsAdjacentToPlayer())
             {
                 yield return StartCoroutine(MeleeAttack());
                 yield break;
@@ -148,7 +149,7 @@ namespace DungeonCore
 
             // 플레이어가 바로 옆까지 붙음 -> 거리를 벌려 원거리 이점을 유지(카이팅).
             // 물러날 곳이 없으면 어쩔 수 없이 근접 공격.
-            if (distToPlayer == 1)
+            if (IsAdjacentToPlayer())
             {
                 Vector2Int retreat;
                 if (TryFindRetreat(out retreat))
@@ -240,42 +241,67 @@ namespace DungeonCore
             Destroy(go);
         }
 
-        /// <summary>플레이어 방향으로 거리를 줄이는 한 칸 이동(그리디).</summary>
+        /// <summary>
+        /// 플레이어와 공격 가능한 인접 상태인지 (8방향, 플레이어와 동일 규칙).
+        /// 대각선이라도 양옆이 모두 벽이면(코너) 공격할 수 없다.
+        /// </summary>
+        private bool IsAdjacentToPlayer()
+        {
+            if (GridUtils.ChebyshevDistance(GridPosition, player.GridPosition) != 1) return false;
+            return !GridUtils.IsDiagonalBlocked(map, GridPosition, player.GridPosition - GridPosition);
+        }
+
+        /// <summary>
+        /// 플레이어 쪽으로 한 칸 이동. BFS 경로(다른 몬스터는 우회)의 첫 칸으로 가고,
+        /// 경로가 없으면(몬스터에 완전히 막힘 등) 거리를 줄이는 그리디 이동으로 폴백.
+        /// </summary>
         private IEnumerator StepToward()
         {
-            int bestDist = GridUtils.ManhattanDistance(GridPosition, player.GridPosition);
-            Vector2Int bestMove = GridPosition;
+            Vector2Int next = GridPosition;
 
-            foreach (var dir in GridUtils.Directions4)
+            var path = Pathfinder.FindPath(map, GridPosition, player.GridPosition,
+                t => t != GridPosition && FindAt(t) != null);
+            if (path != null && path.Count > 0 && path[0] != player.GridPosition && CanStepTo(path[0]))
             {
-                Vector2Int candidate = GridPosition + dir;
-                if (!CanStandOn(candidate)) continue;
-
-                int d = GridUtils.ManhattanDistance(candidate, player.GridPosition);
-                if (d < bestDist)
+                next = path[0];
+            }
+            else
+            {
+                int bestDist = GridUtils.ChebyshevDistance(GridPosition, player.GridPosition);
+                int bestManhattan = GridUtils.ManhattanDistance(GridPosition, player.GridPosition);
+                foreach (var dir in GridUtils.Directions8)
                 {
-                    bestDist = d;
-                    bestMove = candidate;
+                    Vector2Int candidate = GridPosition + dir;
+                    if (!CanStepTo(candidate)) continue;
+
+                    int d = GridUtils.ChebyshevDistance(candidate, player.GridPosition);
+                    int m = GridUtils.ManhattanDistance(candidate, player.GridPosition);
+                    if (d < bestDist || (d == bestDist && m < bestManhattan))
+                    {
+                        bestDist = d;
+                        bestManhattan = m;
+                        next = candidate;
+                    }
                 }
             }
 
-            if (bestMove != GridPosition)
-                yield return StartCoroutine(MoveStep(bestMove));
+            if (next != GridPosition)
+                yield return StartCoroutine(MoveStep(next));
         }
 
         /// <summary>플레이어에게서 멀어지는 칸을 찾는다(카이팅). 찾으면 true.</summary>
         private bool TryFindRetreat(out Vector2Int result)
         {
-            int curDist = GridUtils.ManhattanDistance(GridPosition, player.GridPosition);
+            int curDist = GridUtils.ChebyshevDistance(GridPosition, player.GridPosition);
             int bestDist = curDist;
             result = GridPosition;
 
-            foreach (var dir in GridUtils.Directions4)
+            foreach (var dir in GridUtils.Directions8)
             {
                 Vector2Int candidate = GridPosition + dir;
-                if (!CanStandOn(candidate)) continue;
+                if (!CanStepTo(candidate)) continue;
 
-                int d = GridUtils.ManhattanDistance(candidate, player.GridPosition);
+                int d = GridUtils.ChebyshevDistance(candidate, player.GridPosition);
                 if (d > bestDist)
                 {
                     bestDist = d;
@@ -304,14 +330,21 @@ namespace DungeonCore
             return true;
         }
 
+        /// <summary>현재 위치에서 한 칸 이동 가능한지 (설 수 있음 + 대각선 코너 컷팅 아님).</summary>
+        private bool CanStepTo(Vector2Int pos)
+        {
+            if (!CanStandOn(pos)) return false;
+            return !GridUtils.IsDiagonalBlocked(map, GridPosition, pos - GridPosition);
+        }
+
         private IEnumerator WanderStep()
         {
-            // 4방향 중 이동 가능한 칸을 랜덤하게 골라 한 칸 이동. 정교한 경로 없이 그냥 배회.
+            // 8방향 중 이동 가능한 칸을 랜덤하게 골라 한 칸 이동. 정교한 경로 없이 그냥 배회.
             var candidates = new List<Vector2Int>();
-            foreach (var dir in GridUtils.Directions4)
+            foreach (var dir in GridUtils.Directions8)
             {
                 var candidate = GridPosition + dir;
-                if (CanStandOn(candidate)) candidates.Add(candidate);
+                if (CanStepTo(candidate)) candidates.Add(candidate);
             }
 
             if (candidates.Count == 0) yield break;
