@@ -59,6 +59,9 @@ namespace DungeonCore
         [SerializeField] private ItemPickup itemPickupPrefab;
         [SerializeField] private System.Collections.Generic.List<ItemData> itemPool = new();
         [SerializeField, Range(0f, 1f)] private float itemSpawnChancePerRoom = 0.35f;
+        [Tooltip("층마다 확정으로 놓이는 음식 후보. 굶어 죽지 않도록 최소 공급량을 보장.")]
+        [SerializeField] private System.Collections.Generic.List<ItemData> foodPool = new();
+        [SerializeField] private int foodPerFloor = 1;
         [SerializeField] private System.Collections.Generic.List<AppearanceData> appearances = new();
 
         [Header("캐릭터 선택 (시연용)")]
@@ -209,6 +212,14 @@ namespace DungeonCore
                 devConsole.Print($"Lv.{p.Level}  XP {p.CurrentXP}/{p.XpToNext}  특성P {p.TalentPoints} (총 지급 {p.TalentPointsAwarded}/{Progression.MaxTalentPoints})");
             });
 
+            devConsole.RegisterCommand("hunger", "포만감 확인/설정. 예: hunger 0 (인자 없으면 출력)", args =>
+            {
+                RequirePlayer();
+                var h = currentPlayer.Hunger;
+                if (args.Length > 0) h.Set(int.Parse(args[0]));
+                devConsole.Print($"포만감 {h.Satiety}/{h.MaxSatiety} ({Hunger.Label(h.State)})");
+            });
+
             devConsole.RegisterCommand("depth", "현재 층 번호 출력", _ =>
                 devConsole.Print($"현재 층: {currentDepth}"));
 
@@ -311,6 +322,7 @@ namespace DungeonCore
 
             SpawnMonstersAcrossMap(dungeon, currentPlayer, playerStart);
             SpawnItems(dungeon);
+            SpawnFood(dungeon, playerStart);
             SpawnTraps(dungeon, playerStart);
             SetupCamera(currentPlayer.transform);
 
@@ -474,6 +486,26 @@ namespace DungeonCore
                     var pickup = Instantiate(itemPickupPrefab);
                     pickup.Init(instance, point);
                 }
+            }
+        }
+
+        /// <summary>층마다 음식을 foodPerFloor개 확정 배치 (계단/다른 아이템 칸 제외, 입구 근처도 허용).</summary>
+        private void SpawnFood(GeneratedDungeon dungeon, Vector2Int playerStart)
+        {
+            if (itemPickupPrefab == null || foodPool.Count == 0 || foodPerFloor <= 0) return;
+
+            var candidates = dungeon.Map.GetAllWalkableTiles()
+                .Where(t => t != playerStart && t != dungeon.Exit.StairsPosition && ItemPickup.FindAt(t) == null)
+                .OrderBy(_ => Random.value)
+                .Take(foodPerFloor)
+                .ToList();
+
+            foreach (var pos in candidates)
+            {
+                var data = foodPool[Random.Range(0, foodPool.Count)];
+                if (data == null) continue;
+                var pickup = Instantiate(itemPickupPrefab);
+                pickup.Init(ItemInstance.Create(data, 1), pos);
             }
         }
 

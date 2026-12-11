@@ -529,7 +529,11 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 3569ca546eabc1a4f8526510eb08b054, type: 2}
   - {fileID: 11400000, guid: 2d77e317201503f41a61946207e5d6b5, type: 2}
   - {fileID: 11400000, guid: 1f70adb4d8dda714fa33f1d06a3c9cab, type: 2}
+  - {fileID: 11400000, guid: 2e8e5acd9d5d41ecb6185c2f231ead9f, type: 2}
   itemSpawnChancePerRoom: 0.35
+  foodPool:
+  - {fileID: 11400000, guid: 2e8e5acd9d5d41ecb6185c2f231ead9f, type: 2}
+  foodPerFloor: 1
   appearances:
   - {fileID: 11400000, guid: 32cac69c0e610a84ea5839d1a68b8a63, type: 2}
   - {fileID: 11400000, guid: 8a0471c30857e734b8bc791bd09bb48c, type: 2}

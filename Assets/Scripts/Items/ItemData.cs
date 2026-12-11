@@ -25,6 +25,7 @@ namespace DungeonCore
         Strength,    // 영구 공격력 상승 (effectAmount만큼)
         Haste,       // 일정 턴(effectDuration) 동안 속도 상승 (effectAmount만큼)
         Fire,        // 환경 효과 (던지면 대상 타일 주변에 화염)
+        Food,        // 포만감 회복 (effectAmount만큼)
     }
 
     /// <summary>

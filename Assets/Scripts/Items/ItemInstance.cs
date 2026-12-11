@@ -197,6 +197,15 @@ namespace DungeonCore
                     }
                     break;
 
+                case ConsumableEffect.Food:
+                    if (user.Hunger != null)
+                    {
+                        int filled = user.Hunger.Eat(consumable.effectAmount);
+                        Debug.Log($"{DisplayName}을(를) 먹었다 (포만감 +{filled}, {user.Hunger.Satiety}/{user.Hunger.MaxSatiety})");
+                        MessageLog.Post($"{DisplayName}을(를) 먹었다.", MessageLog.Good);
+                    }
+                    break;
+
                 case ConsumableEffect.None:
                 default:
                     Debug.Log("이 아이템은 별다른 효과가 없다");

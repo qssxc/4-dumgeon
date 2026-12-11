@@ -54,6 +54,10 @@ namespace DungeonCore
 
         [SerializeField] private int hpPerLevel = 3; // 레벨업 시 최대 체력 증가량
 
+        [Header("포만감")]
+        [SerializeField] private HungerSettings hungerSettings = new();
+        public Hunger Hunger { get; private set; }
+
         private DungeonMap map;
 
         // 대기 중인 액션 (입력 시점에 결정, TakeTurn에서 실행)
@@ -133,6 +137,12 @@ namespace DungeonCore
                 Progression = new Progression();
                 Progression.OnLevelUp += HandleLevelUp;
                 DamageEvents.Killed += HandleKill; // 직접/간접 처치 보상 (최초 1회 구독, OnDestroy에서 해제)
+            }
+            if (Hunger == null)
+            {
+                Hunger = new Hunger(hungerSettings);
+                Hunger.OnStateChanged += HandleHungerStateChanged;
+                Hunger.OnStarveDamage += amount => TakeDamage(amount, new DamageSource(null, DamageKind.Hunger));
             }
             if (Talents == null)
                 Talents = new TalentSet(appliedClass != null ? appliedClass.talents : null, this, Progression);
@@ -446,6 +456,7 @@ namespace DungeonCore
 
             pendingAction = ActionType.None;
             Combatant.OnTurnPassed(); // 신속 등 임시 버프 카운트다운
+            Hunger?.Tick();           // 행동 1회 = 포만감 감소 (굶주리면 피해)
             yield return null;
         }
 
@@ -532,6 +543,22 @@ namespace DungeonCore
             MessageLog.Post($"처치: {victim.Combatant.displayName}{how} (+{victim.Data.xpReward} XP)", MessageLog.Good);
             Progression.AddXP(victim.Data.xpReward);
             Talents?.DispatchKill(victim); // 처치 특성(IKillTalent) - 처치 시 회복 등
+        }
+
+        private void HandleHungerStateChanged(HungerState before, HungerState after)
+        {
+            switch (after)
+            {
+                case HungerState.Hungry when before == HungerState.Satiated:
+                    MessageLog.Post("배가 고프다.", MessageLog.Bad);
+                    break;
+                case HungerState.Starving:
+                    MessageLog.Post("굶주리고 있다! 무언가 먹어야 한다.", MessageLog.Bad);
+                    break;
+                case HungerState.Satiated when before != HungerState.Satiated:
+                    MessageLog.Post("배가 부르다.", MessageLog.Good);
+                    break;
+            }
         }
 
         private static string KindLabel(DamageKind kind) => kind switch

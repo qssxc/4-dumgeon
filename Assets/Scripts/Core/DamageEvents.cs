@@ -11,6 +11,7 @@ namespace DungeonCore
         Fire,
         Trap,
         Poison,
+        Hunger,  // 굶주림 (촉발자 없음)
     }
 
     /// <summary>
