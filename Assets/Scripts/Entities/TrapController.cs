@@ -79,13 +79,13 @@ namespace DungeonCore
                     Debug.Log($"{Data.trapName} 발동! 화염이 번진다.");
                     MessageLog.Post($"{Data.trapName} 발동! 화염이 번진다!", MessageLog.Bad);
                     if (TileEffectManager.Instance != null)
-                        TileEffectManager.Instance.IgniteArea(GridPosition, Data.fireRadius, Data.fireDuration);
+                        TileEffectManager.Instance.IgniteArea(GridPosition, Data.fireRadius, Data.fireDuration, player); // 밟은 사람이 촉발자
                     break;
 
                 default: // Damage
                     Debug.Log($"{Data.trapName} 발동! 플레이어가 {Data.damage} 피해.");
                     MessageLog.Post($"{Data.trapName} 발동! {Data.damage} 피해!", MessageLog.Bad);
-                    player.TakeDamage(Data.damage);
+                    player.TakeDamage(Data.damage, DamageSource.Trap(player));
                     break;
             }
         }

@@ -130,6 +130,7 @@ namespace DungeonCore
             {
                 Progression = new Progression();
                 Progression.OnLevelUp += HandleLevelUp;
+                DamageEvents.Killed += HandleKill; // 직접/간접 처치 보상 (최초 1회 구독, OnDestroy에서 해제)
             }
             if (Talents == null)
                 Talents = new TalentSet(appliedClass != null ? appliedClass.talents : null, this, Progression);
@@ -406,17 +407,8 @@ namespace DungeonCore
                             int finalDamage = Talents != null ? Talents.ModifyDamage(result.damage, info) : result.damage;
                             target.HasBeenHitByPlayer = true;
 
-                            target.Combatant.TakeDamage(finalDamage);
-                            target.FlashHit(); // 피격 연출
-                            Debug.Log($"플레이어가 {target.Combatant.displayName}에게 {finalDamage} 데미지!");
-                            if (!target.Combatant.IsAlive)
-                            {
-                                Debug.Log($"{target.Combatant.displayName} 처치!");
-                                MessageLog.Post($"처치: {target.Combatant.displayName} (+{target.Data.xpReward} XP)", MessageLog.Good);
-                                Progression.AddXP(target.Data.xpReward);
-                                Talents?.DispatchKill(target); // 처치 특성(IKillTalent) - 처치 시 회복 등
-                                target.Die();
-                            }
+                            // 처치 시 보상은 DamageEvents.Killed 구독(HandleKill)에서 처리
+                            target.TakeDamage(finalDamage, DamageSource.Melee(this));
                         }
                         else
                         {
@@ -508,7 +500,39 @@ namespace DungeonCore
             MessageLog.Post($"레벨 업! Lv.{newLevel} (특성 포인트 +1)", MessageLog.Highlight);
         }
 
-        public void TakeDamage(int amount)
+        /// <summary>
+        /// 내가 촉발한 피해로 누군가 죽었을 때 보상. 직접 공격뿐 아니라 내가 던진/마신 화염,
+        /// 내가 밟은 함정, (추후) 내가 건 독 등 Instigator가 나인 모든 처치가 대상.
+        /// </summary>
+        private void HandleKill(DamageEvent e)
+        {
+            if (!ReferenceEquals(e.Source.Instigator, this)) return;
+            if (e.Victim is not MonsterController victim) return;
+
+            string how = e.Source.Kind == DamageKind.Melee ? "" : $" [{KindLabel(e.Source.Kind)}]";
+            Debug.Log($"{victim.Combatant.displayName} 처치!{how}");
+            MessageLog.Post($"처치: {victim.Combatant.displayName}{how} (+{victim.Data.xpReward} XP)", MessageLog.Good);
+            Progression.AddXP(victim.Data.xpReward);
+            Talents?.DispatchKill(victim); // 처치 특성(IKillTalent) - 처치 시 회복 등
+        }
+
+        private static string KindLabel(DamageKind kind) => kind switch
+        {
+            DamageKind.Ranged => "원거리",
+            DamageKind.Fire => "화염",
+            DamageKind.Trap => "함정",
+            DamageKind.Poison => "독",
+            _ => "기타",
+        };
+
+        private void OnDestroy()
+        {
+            DamageEvents.Killed -= HandleKill; // 정적 이벤트라 씬 재시작 시 남지 않도록 해제
+        }
+
+        public void TakeDamage(int amount) => TakeDamage(amount, DamageSource.Unknown);
+
+        public void TakeDamage(int amount, DamageSource source)
         {
             if (isDead) return;
             if (GodMode) return; // 무적 모드면 데미지 무시
@@ -516,7 +540,11 @@ namespace DungeonCore
             Combatant.TakeDamage(amount);
             hitFlash?.Flash();
             CameraFollow.Instance?.Shake(); // 플레이어가 맞으면 화면 흔들림
-            if (!Combatant.IsAlive)
+
+            bool killed = !Combatant.IsAlive;
+            DamageEvents.Raise(new DamageEvent(this, amount, source, killed));
+
+            if (killed)
             {
                 isDead = true;
                 Debug.Log("플레이어 사망! 게임오버");

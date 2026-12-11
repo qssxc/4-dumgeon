@@ -185,7 +185,7 @@ namespace DungeonCore
             var result = CombatResolver.Resolve(Combatant, player.Combatant);
             if (result.didHit)
             {
-                player.TakeDamage(result.damage);
+                player.TakeDamage(result.damage, DamageSource.Melee(this));
                 Debug.Log($"{Combatant.displayName}이(가) 플레이어에게 {result.damage} 데미지!");
             }
             else
@@ -208,7 +208,7 @@ namespace DungeonCore
             var result = CombatResolver.Resolve(Combatant, player.Combatant);
             if (result.didHit)
             {
-                player.TakeDamage(result.damage);
+                player.TakeDamage(result.damage, DamageSource.Ranged(this));
                 Debug.Log($"{Combatant.displayName}이(가) 원거리로 플레이어에게 {result.damage} 데미지!");
             }
             else
@@ -398,17 +398,23 @@ namespace DungeonCore
             transform.position = start;
         }
 
-        /// <summary>화염 등 환경 효과로부터 데미지를 받음. 죽으면 정리까지 처리.</summary>
-        public void TakeEnvironmentDamage(int amount)
+        /// <summary>
+        /// 모든 피해의 단일 진입점(근접/원거리/화염/함정/독...). 피해 적용 → 연출 →
+        /// DamageEvents 발행 → 사망 시 정리. 처치 보상은 여기서 주지 않고
+        /// DamageEvents.Killed 구독자(플레이어)가 source.Instigator를 보고 처리한다.
+        /// </summary>
+        public void TakeDamage(int amount, DamageSource source)
         {
+            if (!IsAlive) return; // 이미 죽은(파괴 대기 중) 몬스터에 중복 처치 방지
+
             Combatant.TakeDamage(amount);
             hitFlash?.Flash();
-            Debug.Log($"{Combatant.displayName}이(가) 화염으로 {amount} 데미지!");
-            if (!Combatant.IsAlive)
-            {
-                Debug.Log($"{Combatant.displayName}이(가) 불에 타 죽었다");
-                Die();
-            }
+            Debug.Log($"{Combatant.displayName}이(가) {amount} 데미지 ({source.Kind})");
+
+            bool killed = !Combatant.IsAlive;
+            DamageEvents.Raise(new DamageEvent(this, amount, source, killed));
+
+            if (killed) Die();
         }
 
         public void Die()

@@ -192,7 +192,7 @@ namespace DungeonCore
                     if (TileEffectManager.Instance != null)
                     {
                         int duration = consumable.effectDuration > 0 ? consumable.effectDuration : 5;
-                        TileEffectManager.Instance.IgniteArea(user.GridPosition, 3, duration);
+                        TileEffectManager.Instance.IgniteArea(user.GridPosition, 3, duration, user);
                         Debug.Log("화염 포션을 마셔 주변이 불길에 휩싸였다!");
                     }
                     break;
@@ -215,7 +215,7 @@ namespace DungeonCore
                 if (TileEffectManager.Instance != null)
                 {
                     int duration = consumable.effectDuration > 0 ? consumable.effectDuration : 5;
-                    TileEffectManager.Instance.IgniteArea(target, 3, duration);
+                    TileEffectManager.Instance.IgniteArea(target, 3, duration, thrower);
                     Debug.Log($"{target}에 화염 포션이 깨지며 불길이 번졌다!");
                 }
                 return;

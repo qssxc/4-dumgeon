@@ -25,6 +25,8 @@ namespace DungeonCore
 
         // 타일별 화염 남은 턴 수
         private readonly Dictionary<Vector2Int, int> fireTiles = new();
+        // 타일별 화염을 촉발한 행위자 (처치 보상 귀속용). null이면 자연 발생.
+        private readonly Dictionary<Vector2Int, ITurnActor> fireInstigators = new();
         // 화염 시각 표시용 오브젝트
         private readonly Dictionary<Vector2Int, GameObject> fireVisuals = new();
 
@@ -55,9 +57,11 @@ namespace DungeonCore
 
         /// <summary>
         /// 중심 타일에서 반경 radius 이내(원형)의 걸을 수 있는 타일에 화염을 붙임.
-        /// 마시기/던지기 양쪽에서 호출. 확산은 없으므로 여기서 붙은 타일이 곧 불의 전체 범위.
+        /// 마시기/던지기/함정에서 호출. 확산은 없으므로 여기서 붙은 타일이 곧 불의 전체 범위.
+        /// instigator: 이 불을 촉발한 행위자(던진/마신/함정을 밟은 플레이어 등). 이 불로 인한
+        /// 피해와 처치는 instigator에게 귀속된다.
         /// </summary>
-        public void IgniteArea(Vector2Int center, int radius, int duration)
+        public void IgniteArea(Vector2Int center, int radius, int duration, ITurnActor instigator)
         {
             for (int dx = -radius; dx <= radius; dx++)
             {
@@ -68,13 +72,16 @@ namespace DungeonCore
 
                     var pos = new Vector2Int(center.x + dx, center.y + dy);
                     if (map != null && !map.IsWalkable(pos)) continue; // 벽에는 불이 안 붙음
-                    IgniteTile(pos, duration);
+                    IgniteTile(pos, duration, instigator);
                 }
             }
         }
 
-        private void IgniteTile(Vector2Int pos, int duration)
+        private void IgniteTile(Vector2Int pos, int duration, ITurnActor instigator)
         {
+            // 이미 타던 불이라도 가장 최근에 불을 붙인 행위자에게 귀속
+            fireInstigators[pos] = instigator;
+
             // 이미 타는 중이면 더 긴 쪽으로 갱신
             fireTiles[pos] = fireTiles.TryGetValue(pos, out var existing)
                 ? Mathf.Max(existing, duration)
@@ -106,20 +113,24 @@ namespace DungeonCore
         {
             foreach (var pos in fireTiles.Keys.ToList())
             {
+                fireInstigators.TryGetValue(pos, out var instigator);
+                var source = DamageSource.Fire(instigator);
+
                 // 플레이어
                 if (player != null && player.IsAlive && player.GridPosition == pos)
-                    player.TakeDamage(fireDamagePerTurn);
+                    player.TakeDamage(fireDamagePerTurn, source);
 
                 // 몬스터
                 var monster = MonsterController.FindAt(pos);
                 if (monster != null)
-                    monster.TakeEnvironmentDamage(fireDamagePerTurn);
+                    monster.TakeDamage(fireDamagePerTurn, source);
             }
         }
 
         private void Extinguish(Vector2Int pos)
         {
             fireTiles.Remove(pos);
+            fireInstigators.Remove(pos);
             if (fireVisuals.TryGetValue(pos, out var go))
             {
                 if (go != null) Destroy(go);
@@ -145,6 +156,7 @@ namespace DungeonCore
             foreach (var go in fireVisuals.Values)
                 if (go != null) Destroy(go);
             fireTiles.Clear();
+            fireInstigators.Clear();
             fireVisuals.Clear();
         }
     }
