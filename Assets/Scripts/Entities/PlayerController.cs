@@ -57,11 +57,13 @@ namespace DungeonCore
         private DungeonMap map;
 
         // 대기 중인 액션 (입력 시점에 결정, TakeTurn에서 실행)
-        private enum ActionType { None, Move, Attack, UseItem }
+        private enum ActionType { None, Move, Attack, UseItem, Throw }
         private ActionType pendingAction = ActionType.None;
         private Vector2Int pendingTarget;
         private Vector2Int pendingMoveDir;  // 이동/공격 방향 (좌우 플립용)
         private int pendingItemIndex;
+        private ItemInstance pendingThrowItem;   // 던질 아이템 (조준 확정 시 결정)
+        private Vector2Int pendingThrowTarget;   // 던질 목표 타일
 
         // --- ITurnActor ---
         public int Speed => 100 + (Combatant?.SpeedBonus ?? 0) + (Talents?.SpeedBonus ?? 0);
@@ -301,16 +303,27 @@ namespace DungeonCore
                 onCancel: () => Debug.Log("던지기 취소"));
         }
 
+        /// <summary>조준 확정 - 던지기를 대기 액션으로 등록만 하고, 실제 실행은 TakeTurn에서.</summary>
         private void OnThrowConfirmed(ItemInstance item, Vector2Int target)
         {
+            pendingAction = ActionType.Throw;
+            pendingThrowItem = item;
+            pendingThrowTarget = target;
+            TurnManager.Instance.RequestProcessTurn(); // 던지기도 턴 소모
+        }
+
+        /// <summary>던지기 실행 (TakeTurn 안에서 호출). 감정 → 효과 발동 → 인벤토리에서 1개 제거.</summary>
+        private void ExecuteThrow(ItemInstance item, Vector2Int target)
+        {
+            // 조준~실행 사이에 아이템이 사라졌으면(다 써버림 등) 취소
+            if (item == null || item.quantity <= 0 || !System.Linq.Enumerable.Contains(Inventory.Items, item)) return;
+
+            UpdateFacing(target - GridPosition);
             item.Identify();
             Debug.Log($"{item.DisplayName}을(를) {target}에 던짐");
 
-            // 던진 아이템의 효과를 대상 타일에 발동 (지금은 도착 알림만 - 실제 화염 효과는 다음 단계)
-            item.OnThrownTo(this, target);
-
+            item.OnThrownTo(this, target); // 화염 등 효과를 대상 타일에 발동
             Inventory.Remove(item, 1);
-            TurnManager.Instance.RequestProcessTurn(); // 던지기도 턴 소모
         }
 
         private void TryUseItem(int slotIndex)
@@ -415,6 +428,11 @@ namespace DungeonCore
                             Debug.Log("플레이어의 공격이 빗나감");
                         }
                     }
+                    break;
+
+                case ActionType.Throw:
+                    ExecuteThrow(pendingThrowItem, pendingThrowTarget);
+                    pendingThrowItem = null;
                     break;
 
                 case ActionType.UseItem:
