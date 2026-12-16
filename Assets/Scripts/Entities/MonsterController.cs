@@ -124,6 +124,9 @@ namespace DungeonCore
                 case MonsterBehavior.Ranged:
                     yield return StartCoroutine(ActRanged(distToPlayer));
                     break;
+                case MonsterBehavior.Flee:
+                    yield return StartCoroutine(ActFlee());
+                    break;
                 default:
                     yield return StartCoroutine(ActMelee(distToPlayer));
                     break;
@@ -147,15 +150,10 @@ namespace DungeonCore
             bool inRange = GridUtils.ChebyshevDistance(GridPosition, player.GridPosition) <= Data.attackRange;
             bool los = GridUtils.HasLineOfSight(map, GridPosition, player.GridPosition);
 
-            // 플레이어가 바로 옆까지 붙음 -> 거리를 벌려 원거리 이점을 유지(카이팅).
-            // 물러날 곳이 없으면 어쩔 수 없이 근접 공격.
+            // 플레이어가 바로 옆까지 붙음 -> 도망 행동으로 거리를 벌려 원거리 이점을 유지(카이팅).
             if (IsAdjacentToPlayer())
             {
-                Vector2Int retreat;
-                if (TryFindRetreat(out retreat))
-                    yield return StartCoroutine(MoveStep(retreat));
-                else
-                    yield return StartCoroutine(MeleeAttack());
+                yield return StartCoroutine(ActFlee());
                 yield break;
             }
 
@@ -167,6 +165,21 @@ namespace DungeonCore
 
             // 사거리 밖이거나 시야가 막힘 -> 쏠 수 있는 위치로 접근
             yield return StartCoroutine(StepToward());
+        }
+
+        // ── 도망: 플레이어에게서 멀어지는 칸으로 이동, 궁지에 몰리면 반격 ──────
+        // Flee 몬스터의 기본 행동이자, Ranged가 바짝 붙었을 때 쓰는 카이팅 동작.
+        private IEnumerator ActFlee()
+        {
+            if (TryFindRetreat(out Vector2Int retreat))
+            {
+                yield return StartCoroutine(MoveStep(retreat));
+                yield break;
+            }
+
+            // 물러날 곳이 없음 -> 인접해 있으면 어쩔 수 없이 근접 공격, 아니면 제자리 대기.
+            if (IsAdjacentToPlayer())
+                yield return StartCoroutine(MeleeAttack());
         }
 
         // ── 공통 행동 ──────────────────────────────────────────────────────
