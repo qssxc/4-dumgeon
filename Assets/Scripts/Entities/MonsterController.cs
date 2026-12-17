@@ -36,6 +36,8 @@ namespace DungeonCore
 
         // ── 인지 상태 ──
         public MonsterState State { get; private set; }
+        /// <summary>플레이어를 인지(추적) 중인지. 아니면 플레이어의 공격이 기습이 된다.</summary>
+        public bool IsAwareOfPlayer => State == MonsterState.Hunting;
         private bool alerted;              // 피격 등으로 경계 중: 다음 발견 판정이 확정 성공
         private Vector2Int? lastKnownPlayerPos; // Hunting 중 마지막으로 본 플레이어 위치
         private Vector2Int? wanderTarget;  // Wandering 목적지
@@ -51,7 +53,13 @@ namespace DungeonCore
             map = dungeonMap;
             player = playerRef;
             GridPosition = startPos;
-            Combatant = new Combatant(data.monsterName, data.maxHP, data.attack, data.defense);
+            Combatant = new Combatant(data.monsterName, data.maxHP, data.attack, data.defense)
+            {
+                baseAccuracy = data.accuracy,
+                baseEvasion = data.evasion,
+                critChance = data.critChance,
+                critMultiplier = data.critMultiplier,
+            };
             transform.position = GridUtils.GridToWorld(startPos);
 
             spriteRenderer = GetComponent<SpriteRenderer>();
@@ -276,8 +284,10 @@ namespace DungeonCore
             var result = CombatResolver.Resolve(Combatant, player.Combatant);
             if (result.didHit)
             {
+                if (result.isCrit)
+                    MessageLog.Post($"{Combatant.displayName}의 치명타! {result.damage} 피해", MessageLog.Bad);
                 player.TakeDamage(result.damage, DamageSource.Melee(this));
-                Debug.Log($"{Combatant.displayName}이(가) 플레이어에게 {result.damage} 데미지!");
+                Debug.Log($"{Combatant.displayName}이(가) 플레이어에게 {result.damage} 데미지!{(result.isCrit ? " (치명타)" : "")}");
             }
             else
             {
@@ -299,6 +309,8 @@ namespace DungeonCore
             var result = CombatResolver.Resolve(Combatant, player.Combatant);
             if (result.didHit)
             {
+                if (result.isCrit)
+                    MessageLog.Post($"{Combatant.displayName}의 치명타! {result.damage} 피해", MessageLog.Bad);
                 player.TakeDamage(result.damage, DamageSource.Ranged(this));
                 Debug.Log($"{Combatant.displayName}이(가) 원거리로 플레이어에게 {result.damage} 데미지!");
             }

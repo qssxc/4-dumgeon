@@ -18,12 +18,22 @@ namespace DungeonCore
         public int baseAttack;
         public int baseDefense;
 
+        // 명중 판정 (픽셀던전 방식): Random(정확도) >= Random(회피)이면 명중.
+        public int baseAccuracy = 10;
+        public int baseEvasion = 3;
+
+        // 치명타: 확률로 피해 배수 적용 (기습은 항상 치명타).
+        public float critChance;
+        public float critMultiplier = 1.5f;
+
         // 장비 등 외부 보너스 공급원. 없으면(몬스터 등) 0으로 취급.
         private Func<int> attackBonusProvider;
         private Func<int> defenseBonusProvider;
 
         public int attack => baseAttack + (attackBonusProvider?.Invoke() ?? 0);
         public int defense => baseDefense + (defenseBonusProvider?.Invoke() ?? 0);
+        public int accuracy => baseAccuracy;
+        public int evasion => baseEvasion;
 
         // 임시 속도 버프 (신속 포션 등). 남은 턴이 0이면 효과 없음.
         private int hasteAmount;

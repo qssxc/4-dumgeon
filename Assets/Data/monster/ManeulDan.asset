@@ -16,6 +16,10 @@ MonoBehaviour:
   maxHP: 5
   attack: 6
   defense: 1
+  accuracy: 12
+  evasion: 2
+  critChance: 0.1
+  critMultiplier: 1.5
   speed: 100
   detectRange: 5
   xpReward: 5

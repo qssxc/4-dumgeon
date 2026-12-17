@@ -15,6 +15,15 @@ namespace DungeonCore
         [SerializeField] private int maxHP = 20;
         [SerializeField] private int attack = 5;
         [SerializeField] private int defense = 2;
+
+        [Header("전투 판정")]
+        [SerializeField] private int accuracy = 10;
+        [SerializeField] private int evasion = 3;
+        [SerializeField, Range(0f, 1f)] private float critChance = 0.05f;
+        [SerializeField] private float critMultiplier = 1.5f;
+        [Tooltip("레벨업마다 정확도/회피 증가량 (픽셀던전은 각 +1).")]
+        [SerializeField] private int accuracyPerLevel = 1;
+        [SerializeField] private int evasionPerLevel = 1;
         [SerializeField] private float moveAnimSeconds = 0.05f; // 이동 1칸 애니메이션 시간. 작을수록 빠릿함.
         [SerializeField] private Color fallbackColor = Color.cyan;
         [Header("애니메이션 타이밍")]
@@ -129,7 +138,13 @@ namespace DungeonCore
                 Equipment = new Equipment();
             if (Combatant == null)
             {
-                Combatant = new Combatant("Player", maxHP, attack, defense);
+                Combatant = new Combatant("Player", maxHP, attack, defense)
+                {
+                    baseAccuracy = accuracy,
+                    baseEvasion = evasion,
+                    critChance = critChance,
+                    critMultiplier = critMultiplier,
+                };
                 // 장비 + 특성 보너스를 함께 합산 (Talents는 아래에서 생성되므로 null 방어)
                 Combatant.SetBonusProviders(
                     () => Equipment.TotalAttackBonus + (Talents?.AttackBonus ?? 0),
@@ -427,13 +442,20 @@ namespace DungeonCore
                     var target = MonsterController.FindAt(pendingTarget);
                     if (target != null)
                     {
-                        var result = CombatResolver.Resolve(Combatant, target.Combatant);
+                        // 나를 인지하지 못한(잠듦/배회 중) 적은 기습: 확정 명중 + 확정 치명타
+                        bool surprise = !target.IsAwareOfPlayer;
+                        var result = CombatResolver.Resolve(Combatant, target.Combatant, surprise);
                         if (result.didHit)
                         {
-                            // 특성(IDamageTalent)으로 피해 보정 - 첫 공격 치명타 등
-                            var info = new AttackInfo(target, !target.HasBeenHitByPlayer);
+                            // 특성(IDamageTalent)으로 피해 보정 - 첫 공격 보너스 등
+                            var info = new AttackInfo(target, !target.HasBeenHitByPlayer, result.isSurprise, result.isCrit);
                             int finalDamage = Talents != null ? Talents.ModifyDamage(result.damage, info) : result.damage;
                             target.HasBeenHitByPlayer = true;
+
+                            if (result.isSurprise)
+                                MessageLog.Post($"기습! {target.Combatant.displayName}에게 {finalDamage} 피해", MessageLog.Highlight);
+                            else if (result.isCrit)
+                                MessageLog.Post($"치명타! {target.Combatant.displayName}에게 {finalDamage} 피해", MessageLog.Highlight);
 
                             // 처치 시 보상은 DamageEvents.Killed 구독(HandleKill)에서 처리
                             target.TakeDamage(finalDamage, DamageSource.Melee(this));
@@ -529,6 +551,8 @@ namespace DungeonCore
             // 레벨업 시 최대 체력 증가 + 그만큼 즉시 회복 (피해 상태여도 보상이 체감되도록)
             Combatant.maxHP += hpPerLevel;
             Combatant.Heal(hpPerLevel);
+            Combatant.baseAccuracy += accuracyPerLevel;
+            Combatant.baseEvasion += evasionPerLevel;
 
             Debug.Log($"레벨업! Lv.{newLevel} (최대 체력 {Combatant.maxHP}, 특성 포인트 {Progression.TalentPoints}개 보유)");
             MessageLog.Post($"레벨 업! Lv.{newLevel} (특성 포인트 +1)", MessageLog.Highlight);

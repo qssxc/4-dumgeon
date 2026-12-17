@@ -14,6 +14,16 @@ namespace DungeonCore
         public int maxHP = 10;
         public int attack = 3;
         public int defense = 1;
+
+        [Header("전투 판정")]
+        [Tooltip("명중: Random(정확도) >= Random(대상 회피). 플레이어 기본 회피 3 기준 10이면 약 85%.")]
+        public int accuracy = 10;
+        [Tooltip("회피. 플레이어 기본 정확도 10 기준 3이면 피격률 약 85%. 잠들었거나 플레이어를 인지 못하면 0 취급(기습).")]
+        public int evasion = 3;
+        [Range(0f, 1f)] public float critChance = 0f;
+        public float critMultiplier = 1.5f;
+
+        [Header("이동 / 감지 / 보상")]
         public int speed = 100;
         [Tooltip("시야 거리(체비셰프). 이 거리 안이고 벽에 가리지 않아야 플레이어를 발견할 수 있다(확률 판정).")]
         public int detectRange = 5;
