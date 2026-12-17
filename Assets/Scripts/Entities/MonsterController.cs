@@ -31,6 +31,7 @@ namespace DungeonCore
 
         public int Speed => Data.speed;
         public float Energy { get; set; }
+        public float LastActionTime { get; private set; } = 1f;
         public bool IsAlive => Combatant.IsAlive;
         public bool WaitsForInput => false;
 
@@ -109,19 +110,18 @@ namespace DungeonCore
         }
 
         /// <summary>
-        /// 한 턴에 actionsPerTurn번 행동한다. 빠른 적은 2로 두면 턴당 2번 움직이거나 공격.
-        /// TurnManager는 건드리지 않으므로(에너지/턴 순서는 그대로) 플레이어 로직에 영향이 없다.
+        /// 행동 1회. 걸린 시간은 행동 종류에 따라 LastActionTime에 남긴다
+        /// (이동 = 1/moveSpeed, 공격 = attackDelay, 그 외 = 1). TurnManager가 그만큼 에너지를 차감.
         /// </summary>
         public IEnumerator TakeTurn(TurnManager manager)
         {
-            int actions = Mathf.Max(1, Data.actionsPerTurn);
-            for (int i = 0; i < actions; i++)
-            {
-                // 중간에 죽거나 플레이어가 죽으면 남은 행동 취소
-                if (!IsAlive || player == null || !player.Combatant.IsAlive) yield break;
-                yield return StartCoroutine(DecideAndAct());
-            }
+            LastActionTime = 1f;
+            if (!IsAlive || player == null || !player.Combatant.IsAlive) yield break;
+            yield return StartCoroutine(DecideAndAct());
         }
+
+        private float MoveTime => 1f / Mathf.Max(0.1f, Data.moveSpeed);
+        private float AttackTime => Mathf.Max(0.1f, Data.attackDelay);
 
         /// <summary>
         /// 한 번의 행동. 인지 상태(Sleeping/Wandering/Hunting)에 따라 분기하고,
@@ -273,6 +273,7 @@ namespace DungeonCore
         /// <summary>인접한 플레이어를 근접 공격.</summary>
         private IEnumerator MeleeAttack()
         {
+            LastActionTime = AttackTime;
             UpdateFacing(player.GridPosition - GridPosition);
 
             // 플레이어 쪽으로 살짝 돌진(bump)
@@ -298,6 +299,7 @@ namespace DungeonCore
         /// <summary>원거리 공격: 투사체를 날린 뒤 데미지 적용.</summary>
         private IEnumerator RangedAttack()
         {
+            LastActionTime = AttackTime;
             UpdateFacing(player.GridPosition - GridPosition);
 
             if (spriteAnimator != null && Data.attackFrames != null && Data.attackFrames.Length > 0)
@@ -424,6 +426,7 @@ namespace DungeonCore
         /// <summary>해당 칸으로 실제 이동(애니메이션 포함).</summary>
         private IEnumerator MoveStep(Vector2Int target)
         {
+            LastActionTime = MoveTime;
             UpdateFacing(target - GridPosition);
             if (spriteAnimator != null && Data.walkFrames != null && Data.walkFrames.Length > 0)
                 StartCoroutine(spriteAnimator.PlayOnce(Data.walkFrames, Data.walkAnimSeconds));

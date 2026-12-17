@@ -24,7 +24,12 @@ namespace DungeonCore
         public float critMultiplier = 1.5f;
 
         [Header("이동 / 감지 / 보상")]
+        [Tooltip("전체 템포(에너지 충전량). 100 = 표준. 이동/공격 모두에 영향.")]
         public int speed = 100;
+        [Tooltip("이동만 빠르게/느리게. 2 = 이동 2배속(한 칸에 0.5턴). 공격 속도에는 영향 없음.")]
+        public float moveSpeed = 1f;
+        [Tooltip("공격 1회에 드는 시간. 0.5 = 공격 2배속, 1.5 = 느린 공격. 이동 속도에는 영향 없음.")]
+        public float attackDelay = 1f;
         [Tooltip("시야 거리(체비셰프). 이 거리 안이고 벽에 가리지 않아야 플레이어를 발견할 수 있다(확률 판정).")]
         public int detectRange = 5;
         [Range(0f, 1f)]
@@ -35,7 +40,6 @@ namespace DungeonCore
 
         [Header("AI / 행동")]
         public MonsterBehavior behavior = MonsterBehavior.MeleeChaser;
-        public int actionsPerTurn = 1;   // 한 턴에 행동하는 횟수 (빠른 적은 2)
         public int attackRange = 1;      // 원거리 적의 사거리 (Ranged일 때 사용, 체비셰프 거리)
         public Color projectileColor = new Color(0.8f, 0.4f, 1f); // 투사체 색 (스프라이트 없을 때)
 

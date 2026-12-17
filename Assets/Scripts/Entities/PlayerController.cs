@@ -86,6 +86,7 @@ namespace DungeonCore
         // --- ITurnActor ---
         public int Speed => 100 + (Combatant?.SpeedBonus ?? 0) + (Talents?.SpeedBonus ?? 0);
         public float Energy { get; set; }
+        public float LastActionTime => 1f; // 플레이어 행동은 모두 표준 시간 (속도는 Speed/신속으로 조절)
         public bool IsAlive => Combatant.IsAlive;
         public bool WaitsForInput => true;
 
