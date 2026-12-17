@@ -20,5 +20,6 @@ namespace DungeonCore
         Sleeping,  // 제자리. 시야 안이면 매 행동 1/(거리+은신) 확률로 깨어남
         Wandering, // 목적지를 정해 돌아다님. 시야 안이면 1/(거리/2+은신) 확률로 발견
         Hunting,   // 추적/공격. 플레이어를 놓치면 마지막 목격 위치까지 가 본 뒤 Wandering
+        Fleeing,   // 정해진 턴 동안 플레이어에게서 멀어짐. 막다른 곳이면 맞서 싸움 → Hunting (능력이 StartFleeing으로 진입)
     }
 }

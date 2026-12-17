@@ -38,10 +38,71 @@ namespace DungeonCore
         // ── 인지 상태 ──
         public MonsterState State { get; private set; }
         /// <summary>플레이어를 인지(추적) 중인지. 아니면 플레이어의 공격이 기습이 된다.</summary>
-        public bool IsAwareOfPlayer => State == MonsterState.Hunting;
+        public bool IsAwareOfPlayer => State == MonsterState.Hunting || State == MonsterState.Fleeing;
+        private int fleeTurnsLeft;
         private bool alerted;              // 피격 등으로 경계 중: 다음 발견 판정이 확정 성공
         private Vector2Int? lastKnownPlayerPos; // Hunting 중 마지막으로 본 플레이어 위치
         private Vector2Int? wanderTarget;  // Wandering 목적지
+
+        // ── 특수 능력 지원 ──
+        /// <summary>능력(분열/소환 등)이 새 몬스터를 만들 때 쓰는 프리팹. DungeonBootstrap이 설정.</summary>
+        public static MonsterController Prefab { get; set; }
+
+        public DungeonMap Map => map;
+        public PlayerController Player => player;
+        /// <summary>플레이어 시야에 보이는 중인지 (메시지/연출을 보일지 판단용).</summary>
+        public bool IsSeenByPlayer => isSeen;
+
+        private readonly Dictionary<MonsterAbility, object> abilityStates = new();
+
+        /// <summary>
+        /// 이 몬스터 개체 전용 능력 상태. 능력 에셋은 공유되므로 쿨다운 등은 여기에 둔다.
+        /// 처음 요청 시 new T()로 생성.
+        /// </summary>
+        public T GetAbilityState<T>(MonsterAbility ability) where T : class, new()
+        {
+            if (abilityStates.TryGetValue(ability, out var s) && s is T typed) return typed;
+            var created = new T();
+            abilityStates[ability] = created;
+            return created;
+        }
+
+        /// <summary>능력이 가로챈 행동의 소요 시간 (1 = 표준).</summary>
+        public void SetActionTime(float time) => LastActionTime = Mathf.Max(0.1f, time);
+
+        /// <summary>turns 행동 동안 도주. 막다른 곳에 몰리면 다시 맞서 싸운다.</summary>
+        public void StartFleeing(int turns)
+        {
+            if (!IsAlive) return;
+            State = MonsterState.Fleeing;
+            fleeTurnsLeft = Mathf.Max(1, turns);
+            alerted = false;
+            lastKnownPlayerPos = player != null ? player.GridPosition : (Vector2Int?)null;
+        }
+
+        /// <summary>한 칸 이동(애니메이션 포함). 능력의 OverrideAct에서 사용. 행동 시간은 이동 기준.</summary>
+        public IEnumerator StepTo(Vector2Int target) => MoveStep(target);
+
+        /// <summary>즉시 위치 이동 (순간이동/점멸). 설 수 없는 칸이면 false.</summary>
+        public bool TeleportTo(Vector2Int target)
+        {
+            if (!CanStandOn(target)) return false;
+            GridPosition = target;
+            transform.position = GridUtils.GridToWorld(target);
+            return true;
+        }
+
+        /// <summary>
+        /// 같은 층에 몬스터를 새로 만든다 (분열/소환). 칸이 비어 있지 않거나 프리팹이 없으면 null.
+        /// </summary>
+        public MonsterController SpawnMonster(MonsterData data, Vector2Int pos, MonsterState state = MonsterState.Hunting)
+        {
+            if (Prefab == null || data == null || !CanStandOn(pos)) return null;
+            var m = Instantiate(Prefab);
+            m.Init(data, map, player, pos, state);
+            m.SetSeen(isSeen); // 다음 시야 갱신 전까지 부모와 같은 가시성
+            return m;
+        }
 
         /// <summary>
         /// initialState가 null이면 data.spawnAsleepChance로 Sleeping/Wandering을 굴린다.
@@ -86,6 +147,23 @@ namespace DungeonCore
 
             all.Add(this);
             TurnManager.Instance.Register(this);
+
+            if (data.abilities != null && data.abilities.Count > 0)
+            {
+                Combatant.SetBonusProviders(
+                    () => SumAbilities(a => a.AttackBonus(this)),
+                    () => SumAbilities(a => a.DefenseBonus(this)));
+                foreach (var a in data.abilities)
+                    if (a != null) a.OnSpawn(this);
+            }
+        }
+
+        private int SumAbilities(System.Func<MonsterAbility, int> f)
+        {
+            int sum = 0;
+            foreach (var a in Data.abilities)
+                if (a != null) sum += f(a);
+            return sum;
         }
 
         /// <summary>피격 연출(스프라이트 플래시 + 스케일 펀치). 외부에서 피해를 입힐 때 호출.</summary>
@@ -129,6 +207,21 @@ namespace DungeonCore
         /// </summary>
         private IEnumerator DecideAndAct()
         {
+            // 특수 능력이 이번 행동을 가로채면 그것만 수행 (기 모으기, 소환, 순간이동 등)
+            if (Data.abilities != null)
+            {
+                foreach (var a in Data.abilities)
+                {
+                    if (a == null) continue;
+                    var routine = a.OverrideAct(this);
+                    if (routine != null)
+                    {
+                        yield return StartCoroutine(routine);
+                        yield break;
+                    }
+                }
+            }
+
             // 이미 추적 중이면 시야 거리에 여유를 줘서, 감지 거리 경계에서 바로 놓치지 않게 한다.
             bool canSee = CanSeePlayer(State == MonsterState.Hunting ? Data.detectRange + huntingSightBonus : Data.detectRange);
             int dist = GridUtils.ChebyshevDistance(GridPosition, player.GridPosition);
@@ -149,6 +242,17 @@ namespace DungeonCore
                     }
                     yield return StartCoroutine(WanderStep());
                     yield break;
+
+                case MonsterState.Fleeing:
+                    if (fleeTurnsLeft-- > 0 && TryFindRetreat(out var away))
+                    {
+                        yield return StartCoroutine(MoveStep(away));
+                        yield break;
+                    }
+                    // 도주 시간이 끝났거나 막다른 곳 → 다시 추적 (이번 행동에 바로 맞서 싸움)
+                    State = MonsterState.Hunting;
+                    fleeTurnsLeft = 0;
+                    break;
             }
 
             // ── Hunting ──
@@ -195,7 +299,7 @@ namespace DungeonCore
         private static bool Roll(int n) => Random.Range(0, Mathf.Max(1, n)) == 0;
 
         /// <summary>플레이어를 발견 → Hunting.</summary>
-        private void Notice()
+        public void Notice()
         {
             bool wasSleeping = State == MonsterState.Sleeping;
             State = MonsterState.Hunting;
@@ -223,7 +327,7 @@ namespace DungeonCore
         /// </summary>
         public void Alert(Vector2Int? investigate = null)
         {
-            if (State == MonsterState.Hunting) return;
+            if (IsAwareOfPlayer) return;
             State = MonsterState.Wandering;
             alerted = true;
             if (investigate != null) wanderTarget = investigate;
@@ -288,6 +392,7 @@ namespace DungeonCore
                 if (result.isCrit)
                     MessageLog.Post($"{Combatant.displayName}의 치명타! {result.damage} 피해", MessageLog.Bad);
                 player.TakeDamage(result.damage, DamageSource.Melee(this));
+                DispatchAttackHit(result, ranged: false);
                 Debug.Log($"{Combatant.displayName}이(가) 플레이어에게 {result.damage} 데미지!{(result.isCrit ? " (치명타)" : "")}");
             }
             else
@@ -314,6 +419,7 @@ namespace DungeonCore
                 if (result.isCrit)
                     MessageLog.Post($"{Combatant.displayName}의 치명타! {result.damage} 피해", MessageLog.Bad);
                 player.TakeDamage(result.damage, DamageSource.Ranged(this));
+                DispatchAttackHit(result, ranged: true);
                 Debug.Log($"{Combatant.displayName}이(가) 원거리로 플레이어에게 {result.damage} 데미지!");
             }
             else
@@ -534,6 +640,11 @@ namespace DungeonCore
         {
             if (!IsAlive) return; // 이미 죽은(파괴 대기 중) 몬스터에 중복 처치 방지
 
+            // 능력의 피해 보정 (저항/면역/보호막) - 순서대로 체인
+            if (Data.abilities != null)
+                foreach (var a in Data.abilities)
+                    if (a != null) amount = Mathf.Max(0, a.ModifyIncomingDamage(this, amount, source));
+
             Combatant.TakeDamage(amount);
             hitFlash?.Flash();
             Debug.Log($"{Combatant.displayName}이(가) {amount} 데미지 ({source.Kind})");
@@ -541,8 +652,27 @@ namespace DungeonCore
             bool killed = !Combatant.IsAlive;
             DamageEvents.Raise(new DamageEvent(this, amount, source, killed));
 
-            if (killed) Die();
-            else Alert(source.IsFromPlayer && player != null ? player.GridPosition : (Vector2Int?)null); // 맞으면 깨어나 경계 (다음 행동에 보이면 확정 발견)
+            if (killed)
+            {
+                // 사망 능력(폭발 등)은 파괴 전에 - 위치/데이터가 아직 유효하다
+                if (Data.abilities != null)
+                    foreach (var a in Data.abilities)
+                        if (a != null) a.OnDeath(this, source);
+                Die();
+                return;
+            }
+
+            if (Data.abilities != null)
+                foreach (var a in Data.abilities)
+                    if (a != null) a.OnDamaged(this, amount, source);
+            if (IsAlive) Alert(source.IsFromPlayer && player != null ? player.GridPosition : (Vector2Int?)null); // 맞으면 깨어나 경계 (다음 행동에 보이면 확정 발견)
+        }
+
+        private void DispatchAttackHit(in CombatResult result, bool ranged)
+        {
+            if (Data.abilities == null || player == null) return;
+            foreach (var a in Data.abilities)
+                if (a != null) a.OnAttackHit(this, player, result, ranged);
         }
 
         public void Die()

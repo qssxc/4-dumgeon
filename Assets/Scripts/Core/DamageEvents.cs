@@ -12,6 +12,7 @@ namespace DungeonCore
         Trap,
         Poison,
         Hunger,  // 굶주림 (촉발자 없음)
+        Ability, // 몬스터 특수 능력 (사망 폭발 등)
     }
 
     /// <summary>

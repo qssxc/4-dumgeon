@@ -38,6 +38,10 @@ namespace DungeonCore
         public int xpReward = 5;      // 처치 시 플레이어가 얻는 경험치
         public Sprite sprite;         // 없으면 MonsterController가 색 사각형으로 대체
 
+        [Header("특수 능력")]
+        [Tooltip("MonsterAbility 에셋 목록. 위에서부터 순서대로 훅이 호출된다.")]
+        public System.Collections.Generic.List<MonsterAbility> abilities = new();
+
         [Header("AI / 행동")]
         public MonsterBehavior behavior = MonsterBehavior.MeleeChaser;
         public int attackRange = 1;      // 원거리 적의 사거리 (Ranged일 때 사용, 체비셰프 거리)

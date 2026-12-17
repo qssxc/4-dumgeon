@@ -597,6 +597,7 @@ namespace DungeonCore
             DamageKind.Fire => "화염",
             DamageKind.Trap => "함정",
             DamageKind.Poison => "독",
+            DamageKind.Ability => "특수 능력",
             _ => "기타",
         };
 

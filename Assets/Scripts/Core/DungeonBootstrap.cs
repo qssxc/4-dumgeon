@@ -279,6 +279,8 @@ namespace DungeonCore
             ItemPickup.DestroyAll();
             TrapController.DestroyAll();
 
+            MonsterController.Prefab = monsterPrefab; // 능력(분열/소환)이 몬스터를 만들 때 사용
+
             var rendererGO = new GameObject("DungeonRenderer");
             var renderer = rendererGO.AddComponent<DungeonRenderer>();
             renderer.Render(dungeon);
