@@ -10,4 +10,15 @@ namespace DungeonCore
         MeleeChaser, // 근접: 다가가서 인접하면 때림 (기존 기본 동작)
         Ranged,      // 원거리: 사거리 안 + 시야 트이면 투사체 공격, 너무 붙으면 거리 벌림(카이팅)
     }
+
+    /// <summary>
+    /// 몬스터의 인지 상태 (픽셀던전 Mob AI 상태 방식).
+    /// 감지는 "시야 거리 안 + 벽에 안 막힘"일 때만 확률로 일어난다.
+    /// </summary>
+    public enum MonsterState
+    {
+        Sleeping,  // 제자리. 시야 안이면 매 행동 1/(거리+은신) 확률로 깨어남
+        Wandering, // 목적지를 정해 돌아다님. 시야 안이면 1/(거리/2+은신) 확률로 발견
+        Hunting,   // 추적/공격. 플레이어를 놓치면 마지막 목격 위치까지 가 본 뒤 Wandering
+    }
 }

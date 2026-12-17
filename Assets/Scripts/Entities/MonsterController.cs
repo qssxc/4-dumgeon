@@ -34,8 +34,19 @@ namespace DungeonCore
         public bool IsAlive => Combatant.IsAlive;
         public bool WaitsForInput => false;
 
-        public void Init(MonsterData data, DungeonMap dungeonMap, PlayerController playerRef, Vector2Int startPos)
+        // ── 인지 상태 ──
+        public MonsterState State { get; private set; }
+        private bool alerted;              // 피격 등으로 경계 중: 다음 발견 판정이 확정 성공
+        private Vector2Int? lastKnownPlayerPos; // Hunting 중 마지막으로 본 플레이어 위치
+        private Vector2Int? wanderTarget;  // Wandering 목적지
+
+        /// <summary>
+        /// initialState가 null이면 data.spawnAsleepChance로 Sleeping/Wandering을 굴린다.
+        /// </summary>
+        public void Init(MonsterData data, DungeonMap dungeonMap, PlayerController playerRef, Vector2Int startPos,
+            MonsterState? initialState = null)
         {
+            State = initialState ?? (Random.value < data.spawnAsleepChance ? MonsterState.Sleeping : MonsterState.Wandering);
             Data = data;
             map = dungeonMap;
             player = playerRef;
@@ -89,8 +100,6 @@ namespace DungeonCore
             return null;
         }
 
-        [SerializeField] private float wanderChance = 0.5f; // 배회 중 매턴 실제로 움직일 확률
-
         /// <summary>
         /// 한 턴에 actionsPerTurn번 행동한다. 빠른 적은 2로 두면 턴당 2번 움직이거나 공격.
         /// TurnManager는 건드리지 않으므로(에너지/턴 순서는 그대로) 플레이어 로직에 영향이 없다.
@@ -106,32 +115,114 @@ namespace DungeonCore
             }
         }
 
-        /// <summary>한 번의 행동. behavior에 따라 분기.</summary>
+        /// <summary>
+        /// 한 번의 행동. 인지 상태(Sleeping/Wandering/Hunting)에 따라 분기하고,
+        /// Hunting 중 플레이어가 보이면 behavior에 따라 공격/접근한다.
+        /// </summary>
         private IEnumerator DecideAndAct()
         {
-            int distToPlayer = GridUtils.ManhattanDistance(GridPosition, player.GridPosition);
+            // 이미 추적 중이면 시야 거리에 여유를 줘서, 감지 거리 경계에서 바로 놓치지 않게 한다.
+            bool canSee = CanSeePlayer(State == MonsterState.Hunting ? Data.detectRange + huntingSightBonus : Data.detectRange);
+            int dist = GridUtils.ChebyshevDistance(GridPosition, player.GridPosition);
 
-            // 감지 범위 밖 -> 배회 (픽셀던전처럼 몬스터가 맵을 돌아다님)
-            if (distToPlayer > Data.detectRange)
+            switch (State)
             {
-                if (Random.value < wanderChance)
+                case MonsterState.Sleeping:
+                    // 깨어나는 데 행동 하나를 쓴다 (픽셀던전과 동일).
+                    if (canSee && (alerted || Roll(dist + player.Stealth)))
+                        Notice();
+                    yield break;
+
+                case MonsterState.Wandering:
+                    if (canSee && (alerted || Roll(dist / 2 + player.Stealth)))
+                    {
+                        Notice();
+                        break; // 발견한 행동에 바로 추적/공격 (아래 Hunting 처리로)
+                    }
                     yield return StartCoroutine(WanderStep());
+                    yield break;
+            }
+
+            // ── Hunting ──
+            if (!canSee)
+            {
+                // 놓침: 마지막 목격 위치까지 가 보고, 거기서도 못 찾거나 길이 없으면 배회로 복귀.
+                if (lastKnownPlayerPos is Vector2Int last && last != GridPosition
+                    && TryStepToward(last, out var next))
+                {
+                    yield return StartCoroutine(MoveStep(next));
+                }
+                else
+                {
+                    LoseTrack();
+                }
                 yield break;
             }
 
+            lastKnownPlayerPos = player.GridPosition;
             switch (Data.behavior)
             {
                 case MonsterBehavior.Ranged:
-                    yield return StartCoroutine(ActRanged(distToPlayer));
+                    yield return StartCoroutine(ActRanged());
                     break;
                 default:
-                    yield return StartCoroutine(ActMelee(distToPlayer));
+                    yield return StartCoroutine(ActMelee());
                     break;
             }
         }
 
+        // ── 인지 ───────────────────────────────────────────────────────────
+
+        [SerializeField] private int huntingSightBonus = 3; // 추적 중일 때 시야 거리 추가분
+
+        /// <summary>range 안이고 벽에 가리지 않으면 true (체비셰프 거리, 플레이어 FOV와 같은 규칙).</summary>
+        private bool CanSeePlayer(int range)
+        {
+            int dist = GridUtils.ChebyshevDistance(GridPosition, player.GridPosition);
+            if (dist > range) return false;
+            return GridUtils.HasLineOfSight(map, GridPosition, player.GridPosition);
+        }
+
+        /// <summary>1/n 확률 판정 (n &lt;= 1이면 항상 성공).</summary>
+        private static bool Roll(int n) => Random.Range(0, Mathf.Max(1, n)) == 0;
+
+        /// <summary>플레이어를 발견 → Hunting.</summary>
+        private void Notice()
+        {
+            bool wasSleeping = State == MonsterState.Sleeping;
+            State = MonsterState.Hunting;
+            alerted = false;
+            wanderTarget = null;
+            lastKnownPlayerPos = player.GridPosition;
+
+            if (isSeen)
+                MessageLog.Post(wasSleeping
+                    ? $"{Combatant.displayName}이(가) 잠에서 깨어 당신을 발견했다!"
+                    : $"{Combatant.displayName}이(가) 당신을 발견했다!", MessageLog.Bad);
+        }
+
+        /// <summary>추적 중 플레이어를 놓침 → 마지막 목격 위치 주변을 배회.</summary>
+        private void LoseTrack()
+        {
+            State = MonsterState.Wandering;
+            wanderTarget = null;
+            lastKnownPlayerPos = null;
+        }
+
+        /// <summary>
+        /// 피격 등으로 경계. 잠들어 있었으면 배회로 바뀌고, 다음 행동에 플레이어가 보이면 확정 발견.
+        /// investigate가 주어지면(플레이어가 촉발한 피해 등) 그 위치를 살피러 간다.
+        /// </summary>
+        public void Alert(Vector2Int? investigate = null)
+        {
+            if (State == MonsterState.Hunting) return;
+            State = MonsterState.Wandering;
+            alerted = true;
+            if (investigate != null) wanderTarget = investigate;
+        }
+
         // ── 근접(기본): 인접하면 공격, 아니면 다가감 ─────────────────────────
-        private IEnumerator ActMelee(int distToPlayer)
+        private IEnumerator ActMelee()
         {
             if (IsAdjacentToPlayer())
             {
@@ -142,7 +233,7 @@ namespace DungeonCore
         }
 
         // ── 원거리: 사거리+시야 확보 시 투사체, 너무 붙으면 거리 벌림 ─────────
-        private IEnumerator ActRanged(int distToPlayer)
+        private IEnumerator ActRanged()
         {
             bool inRange = GridUtils.ChebyshevDistance(GridPosition, player.GridPosition) <= Data.attackRange;
             bool los = GridUtils.HasLineOfSight(map, GridPosition, player.GridPosition);
@@ -257,36 +348,43 @@ namespace DungeonCore
         /// </summary>
         private IEnumerator StepToward()
         {
-            Vector2Int next = GridPosition;
+            if (TryStepToward(player.GridPosition, out var next))
+                yield return StartCoroutine(MoveStep(next));
+        }
 
-            var path = Pathfinder.FindPath(map, GridPosition, player.GridPosition,
+        /// <summary>
+        /// goal 쪽으로 갈 다음 한 칸을 구한다. BFS 경로(다른 몬스터는 우회)의 첫 칸,
+        /// 없으면 거리를 줄이는 그리디 칸. 한 칸도 가까워질 수 없으면 false.
+        /// </summary>
+        private bool TryStepToward(Vector2Int goal, out Vector2Int next)
+        {
+            next = GridPosition;
+
+            var path = Pathfinder.FindPath(map, GridPosition, goal,
                 t => t != GridPosition && FindAt(t) != null);
-            if (path != null && path.Count > 0 && path[0] != player.GridPosition && CanStepTo(path[0]))
+            if (path != null && path.Count > 0 && CanStepTo(path[0]))
             {
                 next = path[0];
+                return true;
             }
-            else
-            {
-                int bestDist = GridUtils.ChebyshevDistance(GridPosition, player.GridPosition);
-                int bestManhattan = GridUtils.ManhattanDistance(GridPosition, player.GridPosition);
-                foreach (var dir in GridUtils.Directions8)
-                {
-                    Vector2Int candidate = GridPosition + dir;
-                    if (!CanStepTo(candidate)) continue;
 
-                    int d = GridUtils.ChebyshevDistance(candidate, player.GridPosition);
-                    int m = GridUtils.ManhattanDistance(candidate, player.GridPosition);
-                    if (d < bestDist || (d == bestDist && m < bestManhattan))
-                    {
-                        bestDist = d;
-                        bestManhattan = m;
-                        next = candidate;
-                    }
+            int bestDist = GridUtils.ChebyshevDistance(GridPosition, goal);
+            int bestManhattan = GridUtils.ManhattanDistance(GridPosition, goal);
+            foreach (var dir in GridUtils.Directions8)
+            {
+                Vector2Int candidate = GridPosition + dir;
+                if (!CanStepTo(candidate)) continue;
+
+                int d = GridUtils.ChebyshevDistance(candidate, goal);
+                int m = GridUtils.ManhattanDistance(candidate, goal);
+                if (d < bestDist || (d == bestDist && m < bestManhattan))
+                {
+                    bestDist = d;
+                    bestManhattan = m;
+                    next = candidate;
                 }
             }
-
-            if (next != GridPosition)
-                yield return StartCoroutine(MoveStep(next));
+            return next != GridPosition;
         }
 
         /// <summary>플레이어에게서 멀어지는 칸을 찾는다(카이팅). 찾으면 true.</summary>
@@ -337,20 +435,34 @@ namespace DungeonCore
             return !GridUtils.IsDiagonalBlocked(map, GridPosition, pos - GridPosition);
         }
 
+        [SerializeField] private int wanderTargetRadius = 10; // 배회 목적지를 고르는 반경(체비셰프)
+
+        /// <summary>
+        /// 배회: 목적지를 하나 정해 경로를 따라 걷고, 도착하거나 막히면 새 목적지를 고른다
+        /// (픽셀던전 WANDERING과 동일 - 한 칸씩 랜덤으로 떠는 대신 방을 오간다).
+        /// </summary>
         private IEnumerator WanderStep()
         {
-            // 8방향 중 이동 가능한 칸을 랜덤하게 골라 한 칸 이동. 정교한 경로 없이 그냥 배회.
+            if (wanderTarget == null || wanderTarget.Value == GridPosition)
+                wanderTarget = PickWanderTarget();
+            if (wanderTarget == null) yield break;
+
+            if (TryStepToward(wanderTarget.Value, out var next))
+                yield return StartCoroutine(MoveStep(next));
+            else
+                wanderTarget = null; // 막힘 - 다음 행동에 다른 목적지
+        }
+
+        private Vector2Int? PickWanderTarget()
+        {
             var candidates = new List<Vector2Int>();
-            foreach (var dir in GridUtils.Directions8)
+            foreach (var t in map.GetAllWalkableTiles())
             {
-                var candidate = GridPosition + dir;
-                if (CanStepTo(candidate)) candidates.Add(candidate);
+                int d = GridUtils.ChebyshevDistance(GridPosition, t);
+                if (d > 0 && d <= wanderTargetRadius) candidates.Add(t);
             }
-
-            if (candidates.Count == 0) yield break;
-
-            var target = candidates[Random.Range(0, candidates.Count)];
-            yield return StartCoroutine(MoveStep(target));
+            if (candidates.Count == 0) return null;
+            return candidates[Random.Range(0, candidates.Count)];
         }
 
         /// <summary>이동/공격 방향에 따라 스프라이트 좌우 뒤집기 (좌우 성분 있을 때만).</summary>
@@ -415,6 +527,7 @@ namespace DungeonCore
             DamageEvents.Raise(new DamageEvent(this, amount, source, killed));
 
             if (killed) Die();
+            else Alert(source.IsFromPlayer && player != null ? player.GridPosition : (Vector2Int?)null); // 맞으면 깨어나 경계 (다음 행동에 보이면 확정 발견)
         }
 
         public void Die()

@@ -15,7 +15,11 @@ namespace DungeonCore
         public int attack = 3;
         public int defense = 1;
         public int speed = 100;
-        public int detectRange = 5;   // 이 거리 안에 플레이어가 들어오면 추적 시작
+        [Tooltip("시야 거리(체비셰프). 이 거리 안이고 벽에 가리지 않아야 플레이어를 발견할 수 있다(확률 판정).")]
+        public int detectRange = 5;
+        [Range(0f, 1f)]
+        [Tooltip("층 생성 시 잠든 상태로 배치될 확률. 나머지는 배회 상태로 시작.")]
+        public float spawnAsleepChance = 0.6f;
         public int xpReward = 5;      // 처치 시 플레이어가 얻는 경험치
         public Sprite sprite;         // 없으면 MonsterController가 색 사각형으로 대체
 

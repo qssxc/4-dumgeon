@@ -567,7 +567,7 @@ namespace DungeonCore
                 var data = PickMonster();
                 if (data == null) break;
                 var monster = Instantiate(monsterPrefab);
-                monster.Init(data, currentMap, currentPlayer, pos);
+                monster.Init(data, currentMap, currentPlayer, pos, MonsterState.Hunting); // 콘솔 소환은 바로 전투 테스트용
             }
         }
     }

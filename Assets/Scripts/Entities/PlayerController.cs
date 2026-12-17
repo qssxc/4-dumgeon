@@ -32,6 +32,11 @@ namespace DungeonCore
         [Header("클릭 이동")]
         [Tooltip("자동 이동 중, 이 반경 안에 몬스터가 들어오면 안전을 위해 멈춘다.")]
         [SerializeField] private int autoMoveAlertRadius = 4;
+
+        [Header("은신")]
+        [Tooltip("몬스터 발견 판정의 분모에 더해진다. 높을수록 몰래 지나가기 쉽다 (픽셀던전 기본 1).")]
+        [SerializeField] private int stealth = 1;
+        public int Stealth => stealth;
         private readonly System.Collections.Generic.Queue<Vector2Int> autoPath = new(); // 클릭 목적지까지의 남은 경로
 
         /// <summary>상호작용 키(E)를 눌렀을 때 발생. 계단 등은 이 이벤트를 구독해서 처리.</summary>
