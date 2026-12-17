@@ -106,11 +106,51 @@ namespace DungeonCore
             IdentifyManager.Instance.MarkIdentified(data);
         }
 
+        // ---------------- 대상 아이템 선택 (주문서) ----------------
+
+        /// <summary>읽은 뒤 인벤토리에서 대상 아이템을 하나 골라야 하는 소비 아이템인지 (감정/강화 주문서 등).</summary>
+        public bool NeedsItemTarget
+        {
+            get
+            {
+                var c = AsConsumable;
+                if (c == null) return false;
+                return c.effect == ConsumableEffect.Identify || c.effect == ConsumableEffect.Enchant;
+            }
+        }
+
+        /// <summary>대상 선택 화면에 띄울 안내 문구.</summary>
+        public string TargetPrompt => AsConsumable?.effect switch
+        {
+            ConsumableEffect.Identify => "감정할 아이템을 고르세요",
+            ConsumableEffect.Enchant => "강화할 장비를 고르세요",
+            _ => "대상을 고르세요",
+        };
+
+        /// <summary>candidate를 이 아이템(주문서)의 대상으로 고를 수 있는지. 자기 자신은 제외.</summary>
+        public bool CanTarget(ItemInstance candidate)
+        {
+            if (candidate == null || candidate == this) return false;
+            switch (AsConsumable?.effect)
+            {
+                case ConsumableEffect.Identify:
+                    // 정체를 모르거나, 장비인데 저주 여부를 아직 모르는 것
+                    return !candidate.IsIdentified || (candidate.data.IsEquipment && !candidate.curseKnown);
+                case ConsumableEffect.Enchant:
+                    return candidate.data.IsEquipment;
+                default:
+                    return false;
+            }
+        }
+
         /// <summary>
         /// 아이템 사용의 진입점. 무기/방어구는 장착(소모되지 않음),
-        /// 그 외(포션/스크롤 등)는 아직 효과가 더미이며 사용하면 하나 줄어든다.
+        /// 그 외(포션/스크롤 등)는 효과를 적용하고 하나 줄어든다.
+        /// target은 주문서처럼 대상 아이템이 필요한 경우에만 쓰며, null이면
+        /// "대상 선택을 취소함"으로 보고 효과 없이 소모된다 (원작식).
+        /// 반드시 턴 처리(PlayerController.TakeTurn) 안에서 호출할 것.
         /// </summary>
-        public bool Use(PlayerController user)
+        public bool Use(PlayerController user, ItemInstance target = null)
         {
             Identify(); // 원작처럼 사용하는 순간 그 종류 전체가 감정됨
 
@@ -151,7 +191,7 @@ namespace DungeonCore
             }
 
             Debug.Log($"{DisplayName} 사용");
-            ApplyEffect(user);
+            ApplyEffect(user, target);
             user.Inventory.Remove(this, 1);
             return true;
         }
@@ -160,8 +200,14 @@ namespace DungeonCore
         /// ItemData에 설정된 소비 효과를 실제로 적용. 데이터 주도 방식이라
         /// 새 효과를 추가할 때 여기 케이스만 늘리고 ConsumableEffect enum에 항목을 추가하면 된다.
         /// </summary>
-        private void ApplyEffect(PlayerController user)
+        private void ApplyEffect(PlayerController user, ItemInstance target)
         {
+            if (NeedsItemTarget)
+            {
+                ApplyItemTargetEffect(target);
+                return;
+            }
+
             var consumable = AsConsumable;
             if (consumable == null)
             {
@@ -210,6 +256,39 @@ namespace DungeonCore
                 default:
                     Debug.Log("이 아이템은 별다른 효과가 없다");
                     break;
+            }
+        }
+
+        /// <summary>대상 아이템에 작용하는 주문서 효과. target이 null이거나 부적합하면 헛되이 소모된다.</summary>
+        private void ApplyItemTargetEffect(ItemInstance target)
+        {
+            var consumable = AsConsumable;
+
+            if (target == null || !CanTarget(target))
+            {
+                MessageLog.Post($"{DisplayName}의 마력이 허공으로 흩어졌다.", MessageLog.Bad);
+                return;
+            }
+
+            switch (consumable.effect)
+            {
+                case ConsumableEffect.Identify:
+                {
+                    string before = target.DisplayName;
+                    target.Identify();
+                    target.curseKnown = true;
+                    string curse = target.data.IsEquipment ? (target.isCursed ? " 저주받은 물건이다!" : " 저주는 없다.") : "";
+                    MessageLog.Post($"{before}의 정체는 {target.DisplayName}.{curse}", MessageLog.Highlight);
+                    break;
+                }
+
+                case ConsumableEffect.Enchant:
+                {
+                    int amount = consumable.effectAmount > 0 ? consumable.effectAmount : 1;
+                    target.enhanceLevel += amount;
+                    MessageLog.Post($"{target.DisplayName}이(가) 빛나며 강해졌다.", MessageLog.Good);
+                    break;
+                }
             }
         }
         /// <summary>

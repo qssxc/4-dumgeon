@@ -65,7 +65,9 @@ namespace DungeonCore
         private ActionType pendingAction = ActionType.None;
         private Vector2Int pendingTarget;
         private Vector2Int pendingMoveDir;  // 이동/공격 방향 (좌우 플립용)
-        private int pendingItemIndex;
+        private ItemInstance pendingUseItem;     // 사용할 아이템 (인덱스가 아니라 인스턴스로 - 대상 선택 중 순서가 바뀌어도 안전)
+        private ItemInstance pendingUseTarget;   // 주문서 대상 아이템 (취소했으면 null)
+        private InventoryScreen inventoryScreen; // 주문서 대상 선택 UI
         private ItemInstance pendingThrowItem;   // 던질 아이템 (조준 확정 시 결정)
         private Vector2Int pendingThrowTarget;   // 던질 목표 타일
 
@@ -160,6 +162,8 @@ namespace DungeonCore
             throwTargeting = GetComponent<ThrowTargeting>();
             if (throwTargeting == null) throwTargeting = gameObject.AddComponent<ThrowTargeting>();
 
+            inventoryScreen = GetComponent<InventoryScreen>(); // DungeonBootstrap이 Init 전에 붙여둠
+
             TurnManager.Instance.Register(this);
         }
 
@@ -172,6 +176,9 @@ namespace DungeonCore
 
             // 조준 모드 중에는 이동/사용 입력을 막음 (ThrowTargeting이 마우스 입력을 처리)
             if (throwTargeting != null && throwTargeting.IsAiming) return;
+
+            // 주문서 대상 선택 중에도 막음 (InventoryScreen이 키보드/클릭을 처리)
+            if (InventoryScreen.IsSelecting) return;
 
             // 상호작용(계단 등)은 턴을 소모하는 이동/공격과 별개로 취급
             if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
@@ -341,8 +348,53 @@ namespace DungeonCore
             if (Inventory == null) return;
             if (slotIndex < 0 || slotIndex >= Inventory.Items.Count) return; // 빈 슬롯이면 아무 일도 안 일어남
 
+            RequestUseItem(Inventory.Items[slotIndex]);
+        }
+
+        /// <summary>
+        /// 아이템 사용 요청의 단일 진입점 (숫자키, 인벤토리 화면 공통). 실제 사용은 TakeTurn에서.
+        /// 대상이 필요한 주문서는 먼저 정체를 드러내고 대상 선택 UI를 연다 - 원작처럼
+        /// 선택을 취소해도 주문서는 소모되고 턴이 지난다.
+        /// 요청을 받아들였으면 true (턴 처리 중 등으로 거부되면 false).
+        /// </summary>
+        public bool RequestUseItem(ItemInstance item)
+        {
+            if (isDead || item == null || Inventory == null) return false;
+            if (TurnManager.Instance == null || TurnManager.Instance.State != TurnState.WaitingForPlayerInput) return false;
+            if (InventoryScreen.IsSelecting) return false;
+
+            if (item.NeedsItemTarget)
+            {
+                item.Identify(); // 읽는 순간 정체가 드러남 (취소해도 이미 알게 됨)
+                MessageLog.Post($"{item.DisplayName}을(를) 읽었다.");
+
+                bool anyTarget = false;
+                foreach (var candidate in Inventory.Items)
+                    if (item.CanTarget(candidate)) { anyTarget = true; break; }
+
+                if (!anyTarget || inventoryScreen == null)
+                {
+                    QueueUseItem(item, null); // 고를 게 없으면 바로 헛되이 소모
+                    return true;
+                }
+
+                inventoryScreen.BeginItemSelect(
+                    item.TargetPrompt,
+                    item.CanTarget,
+                    onConfirm: target => QueueUseItem(item, target),
+                    onCancel: () => QueueUseItem(item, null));
+                return true;
+            }
+
+            QueueUseItem(item, null);
+            return true;
+        }
+
+        private void QueueUseItem(ItemInstance item, ItemInstance target)
+        {
             pendingAction = ActionType.UseItem;
-            pendingItemIndex = slotIndex;
+            pendingUseItem = item;
+            pendingUseTarget = target;
             TurnManager.Instance.RequestProcessTurn();
         }
 
@@ -446,11 +498,11 @@ namespace DungeonCore
                     break;
 
                 case ActionType.UseItem:
-                    if (pendingItemIndex >= 0 && pendingItemIndex < Inventory.Items.Count)
-                    {
-                        var item = Inventory.Items[pendingItemIndex];
-                        item.Use(this);
-                    }
+                    // 요청~실행 사이에 아이템이 사라졌으면 무시
+                    if (pendingUseItem != null && System.Linq.Enumerable.Contains(Inventory.Items, pendingUseItem))
+                        pendingUseItem.Use(this, pendingUseTarget);
+                    pendingUseItem = null;
+                    pendingUseTarget = null;
                     break;
             }
 

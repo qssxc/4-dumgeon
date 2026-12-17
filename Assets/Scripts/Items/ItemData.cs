@@ -26,6 +26,10 @@ namespace DungeonCore
         Haste,       // 일정 턴(effectDuration) 동안 속도 상승 (effectAmount만큼)
         Fire,        // 환경 효과 (던지면 대상 타일 주변에 화염)
         Food,        // 포만감 회복 (effectAmount만큼)
+
+        // --- 주문서: 읽으면 인벤토리에서 대상 아이템을 하나 고른다 (ItemInstance.NeedsItemTarget) ---
+        Identify,    // 대상 아이템 감정 (정체 + 저주 여부 공개)
+        Enchant,     // 대상 장비 강화 (effectAmount만큼, 0이면 +1)
     }
 
     /// <summary>
