@@ -25,6 +25,16 @@ namespace DungeonCore
         public int attackRange = 1;      // 원거리 적의 사거리 (Ranged일 때 사용, 체비셰프 거리)
         public Color projectileColor = new Color(0.8f, 0.4f, 1f); // 투사체 색 (스프라이트 없을 때)
 
+        [Header("외형")]
+        [Tooltip("스프라이트 크기 배율. 보스는 1.5 정도로 키워서 구분.")]
+        public float spriteScale = 1f;
+        [Tooltip("스프라이트 색 틴트. 전용 스프라이트가 없는 보스를 일반 몬스터와 구분할 때 사용.")]
+        public Color tint = Color.white;
+
+        [Header("보스")]
+        [Tooltip("보스 여부. 보스층에만 1마리 배치되고, 살아 있는 동안 계단이 잠긴다.")]
+        public bool isBoss = false;
+
         [Header("애니메이션 (선택)")]
         public Sprite[] idleFrames;
         public Sprite[] walkFrames;

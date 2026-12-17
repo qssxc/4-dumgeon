@@ -33,6 +33,13 @@ namespace DungeonCore
         {
             if (sr == null) return;
             if (running != null) StopCoroutine(running);
+            else
+            {
+                // 연출 중이 아닐 때의 값을 기준으로 삼는다 - Awake 이후 Init에서
+                // 크기/틴트를 바꾸는 몬스터(보스 등)도 원래 모습으로 정확히 돌아오게.
+                baseColor = sr.color;
+                baseScale = transform.localScale;
+            }
             running = StartCoroutine(FlashRoutine());
         }
 

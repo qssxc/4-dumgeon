@@ -32,6 +32,16 @@ namespace DungeonCore
         }
 
         [SerializeField] private int monsterCount = 12;
+
+        [Header("층 구조 (오픈 베타1: 20층, 5층마다 보스)")]
+        [Tooltip("마지막 층. 이 층의 보스를 잡고 계단을 타면 클리어.")]
+        [SerializeField] private int maxDepth = 20;
+        [Tooltip("이 간격마다 보스층 (5면 5/10/15/20층).")]
+        [SerializeField] private int bossFloorInterval = 5;
+        [Tooltip("보스층 순서대로의 보스. 0번 = 첫 보스층(5층), 1번 = 10층 ... 부족하면 마지막 보스를 반복.")]
+        [SerializeField] private System.Collections.Generic.List<MonsterData> bosses = new();
+        [Tooltip("보스층의 일반 몬스터 수 배율 (보스전에 집중하도록 줄임).")]
+        [SerializeField, Range(0f, 1f)] private float bossFloorMonsterRatio = 0.5f;
         [SerializeField] private int entranceSafeRadius = 4; // 입구 주변 이만큼은 스폰 제외
 
         [Header("시야 (Fog of War)")]
@@ -71,6 +81,8 @@ namespace DungeonCore
         private PlayerController currentPlayer;
         private Vector2Int currentStairsPos;
         private int currentDepth = 1;
+        private MonsterController currentBoss; // 이번 층 보스 (없거나 처치되면 null)
+        private bool bossKillHooked;
 
         private FogOfWar currentFog;
         private bool fogHooked; // OnTurnCompleted 구독은 최초 1회만
@@ -167,8 +179,17 @@ namespace DungeonCore
 
             devConsole.RegisterCommand("descend", "다음 층으로 즉시 이동", _ =>
             {
+                if (currentDepth >= maxDepth) { devConsole.Print($"이미 마지막 층({maxDepth}층)"); return; }
                 currentDepth++;
                 devConsole.Print($"{currentDepth}층으로 이동");
+                GenerateLevel();
+            });
+
+            devConsole.RegisterCommand("floor", "지정한 층으로 이동. 예: floor 5 (보스층 테스트용)", args =>
+            {
+                RequirePlayer();
+                currentDepth = Mathf.Clamp(int.Parse(args[0]), 1, maxDepth);
+                devConsole.Print($"{currentDepth}층으로 이동{(IsBossFloor(currentDepth) ? " (보스층)" : "")}");
                 GenerateLevel();
             });
 
@@ -221,7 +242,7 @@ namespace DungeonCore
             });
 
             devConsole.RegisterCommand("depth", "현재 층 번호 출력", _ =>
-                devConsole.Print($"현재 층: {currentDepth}"));
+                devConsole.Print($"현재 층: {currentDepth}/{maxDepth}{(IsBossFloor(currentDepth) ? " (보스층)" : "")}"));
 
             devConsole.RegisterCommand("give", "아이템 지급. 예: give 0 (목록은 items)", args =>
             {
@@ -320,7 +341,10 @@ namespace DungeonCore
                 gameObject.AddComponent<TileEffectManager>();
             TileEffectManager.Instance.Bind(dungeon.Map, currentPlayer);
 
-            SpawnMonstersAcrossMap(dungeon, currentPlayer, playerStart);
+            bool bossFloor = IsBossFloor(currentDepth);
+            SpawnMonstersAcrossMap(dungeon, currentPlayer, playerStart,
+                bossFloor ? Mathf.RoundToInt(monsterCount * bossFloorMonsterRatio) : monsterCount);
+            currentBoss = bossFloor ? SpawnBoss(dungeon) : null;
             SpawnItems(dungeon);
             SpawnFood(dungeon, playerStart);
             SpawnTraps(dungeon, playerStart);
@@ -334,7 +358,9 @@ namespace DungeonCore
                       $"(입구 1, 출구 1, 보물방 {treasureCount}, 일반 {standardCount}), " +
                       $"몬스터 {monsterCount}마리. WASD로 이동/공격, 계단에서 E로 다음 층.");
 
-            MessageLog.Post($"지하 {currentDepth}층 진입", MessageLog.Highlight);
+            MessageLog.Post($"지하 {currentDepth}/{maxDepth}층 진입", MessageLog.Highlight);
+            if (currentBoss != null)
+                MessageLog.Post($"보스층! {currentBoss.Combatant.displayName}이(가) 계단을 지키고 있다.", MessageLog.Bad);
         }
 
         /// <summary>이번 층의 fog of war를 만들고 턴 종료마다 재계산되도록 연결.</summary>
@@ -408,6 +434,20 @@ namespace DungeonCore
         {
             if (currentPlayer.GridPosition != currentStairsPos) return;
 
+            // 보스가 살아 있으면 계단이 잠겨 있다
+            if (currentBoss != null && currentBoss.IsAlive)
+            {
+                MessageLog.Post($"{currentBoss.Combatant.displayName}을(를) 쓰러뜨려야 계단이 열린다.", MessageLog.Bad);
+                return;
+            }
+
+            // 마지막 층 보스까지 처치 → 클리어
+            if (currentDepth >= maxDepth)
+            {
+                HandleVictory();
+                return;
+            }
+
             currentDepth++;
             Debug.Log($"계단을 타고 {currentDepth}층으로 이동합니다.");
             GenerateLevel();
@@ -430,6 +470,86 @@ namespace DungeonCore
                 pauseMenu.Suppressed = true;
             }
             gameOverUI.Show(currentDepth);
+        }
+
+        private void HandleVictory()
+        {
+            if (gameOverUI == null)
+            {
+                gameOverUI = gameObject.AddComponent<GameOverUI>();
+                gameOverUI.OnRestart += RestartGame;
+                gameOverUI.OnToMenu += ReturnToMenu;
+            }
+            if (pauseMenu != null)
+            {
+                pauseMenu.Hide();
+                pauseMenu.Suppressed = true;
+            }
+            gameOverUI.ShowVictory(currentDepth);
+        }
+
+        /// <summary>보스층 여부. bossFloorInterval의 배수 층 (maxDepth 이하).</summary>
+        private bool IsBossFloor(int depth) =>
+            bossFloorInterval > 0 && depth > 0 && depth <= maxDepth && depth % bossFloorInterval == 0;
+
+        /// <summary>해당 보스층의 보스 데이터. 목록이 모자라면 마지막 보스를 반복, 비어 있으면 null.</summary>
+        private MonsterData BossForDepth(int depth)
+        {
+            if (bosses.Count == 0) return null;
+            int index = Mathf.Clamp(depth / bossFloorInterval - 1, 0, bosses.Count - 1);
+            return bosses[index];
+        }
+
+        /// <summary>
+        /// 출구 방 안, 계단에 가장 가까운 빈 칸에 보스를 배치한다. 계단 칸 자체는 비워 둔다.
+        /// 보스 데이터가 없으면 경고만 남기고 일반층처럼 진행.
+        /// </summary>
+        private MonsterController SpawnBoss(GeneratedDungeon dungeon)
+        {
+            var data = BossForDepth(currentDepth);
+            if (data == null)
+            {
+                Debug.LogWarning($"{currentDepth}층은 보스층이지만 bosses 목록이 비어 있습니다. DungeonBootstrap 인스펙터에서 보스를 지정하세요.");
+                return null;
+            }
+
+            Vector2Int stairs = dungeon.Exit.StairsPosition;
+            var spot = dungeon.Map.GetAllWalkableTiles()
+                .Where(t => t != stairs && dungeon.Exit.Bounds.Contains(t) && MonsterController.FindAt(t) == null)
+                .OrderBy(t => GridUtils.ChebyshevDistance(t, stairs))
+                .ThenBy(_ => Random.value)
+                .Cast<Vector2Int?>()
+                .FirstOrDefault();
+            if (spot == null)
+            {
+                Debug.LogWarning("보스를 놓을 빈 칸을 출구 방에서 찾지 못했습니다.");
+                return null;
+            }
+
+            if (!bossKillHooked)
+            {
+                DamageEvents.Killed += OnSomethingKilled;
+                bossKillHooked = true;
+            }
+
+            var boss = Instantiate(monsterPrefab);
+            boss.Init(data, dungeon.Map, currentPlayer, spot.Value);
+            return boss;
+        }
+
+        private void OnSomethingKilled(DamageEvent e)
+        {
+            if (currentBoss == null || !ReferenceEquals(e.Victim, currentBoss)) return;
+
+            MessageLog.Post(currentDepth >= maxDepth
+                ? $"{currentBoss.Combatant.displayName} 처치! 계단으로 가서 던전을 탈출하자."
+                : $"{currentBoss.Combatant.displayName} 처치! 계단이 열렸다.", MessageLog.Highlight);
+        }
+
+        private void OnDestroy()
+        {
+            // DamageEvents는 정적 이벤트라 씬 재시작에도 남으므로 반드시 해제
+            if (bossKillHooked) DamageEvents.Killed -= OnSomethingKilled;
         }
 
         private void RestartGame()
@@ -509,14 +629,14 @@ namespace DungeonCore
             }
         }
 
-        private void SpawnMonstersAcrossMap(GeneratedDungeon dungeon, PlayerController player, Vector2Int playerStart)
+        private void SpawnMonstersAcrossMap(GeneratedDungeon dungeon, PlayerController player, Vector2Int playerStart, int spawnCount)
         {
             var candidates = dungeon.Map.GetAllWalkableTiles()
                 .Where(tile => GridUtils.ManhattanDistance(tile, playerStart) > entranceSafeRadius)
                 .OrderBy(_ => Random.value)
                 .ToList();
 
-            int count = Mathf.Min(monsterCount, candidates.Count);
+            int count = Mathf.Min(spawnCount, candidates.Count);
             for (int i = 0; i < count; i++)
             {
                 var data = PickMonster();
@@ -534,7 +654,7 @@ namespace DungeonCore
         {
             float total = 0f;
             foreach (var e in monsterPool)
-                if (e != null && e.data != null && currentDepth >= e.minDepth && e.weight > 0f)
+                if (e != null && e.data != null && !e.data.isBoss && currentDepth >= e.minDepth && e.weight > 0f)
                     total += e.weight;
 
             if (total <= 0f) return null;
@@ -542,7 +662,7 @@ namespace DungeonCore
             float roll = Random.value * total;
             foreach (var e in monsterPool)
             {
-                if (e == null || e.data == null || currentDepth < e.minDepth || e.weight <= 0f) continue;
+                if (e == null || e.data == null || e.data.isBoss || currentDepth < e.minDepth || e.weight <= 0f) continue;
                 roll -= e.weight;
                 if (roll <= 0f) return e.data;
             }

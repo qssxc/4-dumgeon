@@ -167,6 +167,7 @@ namespace DungeonCore
         {
             if (isDead) return; // 사망하면 입력을 받지 않음
             if (PauseMenu.IsOpen) return; // 일시정지 중에는 입력 차단
+            if (GameOverUI.IsShowing) return; // 클리어 화면 등이 떠 있으면 입력 차단
             if (TurnManager.Instance == null) return;
             if (TurnManager.Instance.State != TurnState.WaitingForPlayerInput) return;
 
