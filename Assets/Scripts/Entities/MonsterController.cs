@@ -144,18 +144,11 @@ namespace DungeonCore
             yield return StartCoroutine(StepToward());
         }
 
-        // ── 원거리: 사거리+시야 확보 시 투사체, 너무 붙으면 거리 벌림 ─────────
+        // ── 원거리: 사거리+시야 확보 시 투사체(바로 옆이어도 쏨), 아니면 접근 ───
         private IEnumerator ActRanged(int distToPlayer)
         {
             bool inRange = GridUtils.ChebyshevDistance(GridPosition, player.GridPosition) <= Data.attackRange;
             bool los = GridUtils.HasLineOfSight(map, GridPosition, player.GridPosition);
-
-            // 플레이어가 바로 옆까지 붙음 -> 도망 행동으로 거리를 벌려 원거리 이점을 유지(카이팅).
-            if (IsAdjacentToPlayer())
-            {
-                yield return StartCoroutine(ActFlee());
-                yield break;
-            }
 
             if (inRange && los)
             {
@@ -168,7 +161,7 @@ namespace DungeonCore
         }
 
         // ── 도망: 플레이어에게서 멀어지는 칸으로 이동, 궁지에 몰리면 반격 ──────
-        // Flee 몬스터의 기본 행동이자, Ranged가 바짝 붙었을 때 쓰는 카이팅 동작.
+        // Flee 몬스터의 기본 행동.
         private IEnumerator ActFlee()
         {
             if (TryFindRetreat(out Vector2Int retreat))
@@ -302,7 +295,7 @@ namespace DungeonCore
                 yield return StartCoroutine(MoveStep(next));
         }
 
-        /// <summary>플레이어에게서 멀어지는 칸을 찾는다(카이팅). 찾으면 true.</summary>
+        /// <summary>플레이어에게서 멀어지는 칸을 찾는다(도망). 찾으면 true.</summary>
         private bool TryFindRetreat(out Vector2Int result)
         {
             int curDist = GridUtils.ChebyshevDistance(GridPosition, player.GridPosition);
