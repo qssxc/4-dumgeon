@@ -530,6 +530,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 2d77e317201503f41a61946207e5d6b5, type: 2}
   - {fileID: 11400000, guid: 1f70adb4d8dda714fa33f1d06a3c9cab, type: 2}
   - {fileID: 11400000, guid: 2e8e5acd9d5d41ecb6185c2f231ead9f, type: 2}
+  - {fileID: 11400000, guid: 9a31d021086240e6b4b5b9311c40b80a, type: 2}
   itemSpawnChancePerRoom: 0.35
   foodPool:
   - {fileID: 11400000, guid: 2e8e5acd9d5d41ecb6185c2f231ead9f, type: 2}
@@ -538,6 +539,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 32cac69c0e610a84ea5839d1a68b8a63, type: 2}
   - {fileID: 11400000, guid: 8a0471c30857e734b8bc791bd09bb48c, type: 2}
   - {fileID: 11400000, guid: 4bfa8a395496e4b40af16cb2f7aa86b9, type: 2}
+  - {fileID: 11400000, guid: 1c258eab1a474d4a914b0b114a8a8585, type: 2}
   characterClasses:
   - {fileID: 11400000, guid: bc3ce3508c0c0264d94477169fb25f74, type: 2}
   - {fileID: 11400000, guid: 55b4a65e09b0cb14fb149d9778d71347, type: 2}

@@ -30,6 +30,9 @@ namespace DungeonCore
         // --- 주문서: 읽으면 인벤토리에서 대상 아이템을 하나 고른다 (ItemInstance.NeedsItemTarget) ---
         Identify,    // 대상 아이템 감정 (정체 + 저주 여부 공개)
         Enchant,     // 대상 장비 강화 (effectAmount만큼, 0이면 +1)
+
+        // --- 주문서: 대상 선택 없음 ---
+        Purify,      // 소지품(착용 장비 포함) 전체의 저주 해제
     }
 
     /// <summary>

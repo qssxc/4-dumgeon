@@ -252,6 +252,24 @@ namespace DungeonCore
                     }
                     break;
 
+                case ConsumableEffect.Purify:
+                {
+                    // 착용 중인 장비도 인벤토리에 들어 있으므로 인벤토리만 훑으면 된다
+                    int purified = 0;
+                    foreach (var item in user.Inventory.Items)
+                    {
+                        if (!item.data.IsEquipment) continue;
+                        if (item.isCursed) { item.isCursed = false; purified++; }
+                        item.curseKnown = true; // 정화했으니 이제 저주가 없다는 걸 안다
+                    }
+
+                    if (purified > 0)
+                        MessageLog.Post($"정화의 빛이 퍼지며 {purified}개 장비의 저주가 풀렸다.", MessageLog.Good);
+                    else
+                        MessageLog.Post("정화의 빛이 퍼졌지만 저주받은 물건은 없었다.");
+                    break;
+                }
+
                 case ConsumableEffect.None:
                 default:
                     Debug.Log("이 아이템은 별다른 효과가 없다");
