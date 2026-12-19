@@ -495,18 +495,54 @@ MonoBehaviour:
   playerPrefab: {fileID: 3794721979966907620, guid: 39e7115a3e1f3ff429dcc1bc66cfddf3, type: 3}
   monsterPrefab: {fileID: 97355644150116190, guid: 7db36847a4206b042808faa11d988f90, type: 3}
   monsterPool:
-  - data: {fileID: 11400000, guid: 5104c83aee952f54c9a0d27bec381368, type: 2}
-    weight: 1
-    minDepth: 0
-  - data: {fileID: 11400000, guid: 50843ecbbf240e5428c035a2f000b0ed, type: 2}
-    weight: 1
-    minDepth: 0
-  - data: {fileID: 11400000, guid: 00792d8b90a070a4a8448a5e26a9b7a4, type: 2}
-    weight: 1
-    minDepth: 0
   - data: {fileID: 11400000, guid: b3d479d7a54279b4ab3a24ba884fe004, type: 2}
     weight: 1
-    minDepth: 0
+    minDepth: 1
+    maxDepth: 5
+  - data: {fileID: 11400000, guid: 5104c83aee952f54c9a0d27bec381368, type: 2}
+    weight: 1
+    minDepth: 1
+    maxDepth: 5
+  - data: {fileID: 11400000, guid: 50843ecbbf240e5428c035a2f000b0ed, type: 2}
+    weight: 1
+    minDepth: 1
+    maxDepth: 5
+  - data: {fileID: 11400000, guid: 00792d8b90a070a4a8448a5e26a9b7a4, type: 2}
+    weight: 1
+    minDepth: 1
+    maxDepth: 5
+  - data: {fileID: 11400000, guid: 0e55802d391245e09f354f3ec18cb638, type: 2}
+    weight: 0.15
+    minDepth: 4
+    maxDepth: 5
+  - data: {fileID: 11400000, guid: 89c2cc41a86144318f13630edd1a819d, type: 2}
+    weight: 0.15
+    minDepth: 4
+    maxDepth: 5
+  - data: {fileID: 11400000, guid: b06a66aa3f714a44ac2423bbff802282, type: 2}
+    weight: 0.15
+    minDepth: 4
+    maxDepth: 5
+  - data: {fileID: 11400000, guid: baf96dd60db9447b8b553d2918c411c7, type: 2}
+    weight: 0.15
+    minDepth: 4
+    maxDepth: 5
+  - data: {fileID: 11400000, guid: 0e55802d391245e09f354f3ec18cb638, type: 2}
+    weight: 1
+    minDepth: 6
+    maxDepth: 0
+  - data: {fileID: 11400000, guid: 89c2cc41a86144318f13630edd1a819d, type: 2}
+    weight: 1
+    minDepth: 6
+    maxDepth: 0
+  - data: {fileID: 11400000, guid: b06a66aa3f714a44ac2423bbff802282, type: 2}
+    weight: 1
+    minDepth: 6
+    maxDepth: 0
+  - data: {fileID: 11400000, guid: baf96dd60db9447b8b553d2918c411c7, type: 2}
+    weight: 1
+    minDepth: 6
+    maxDepth: 0
   monsterCount: 6
   entranceSafeRadius: 4
   visionRadius: 7

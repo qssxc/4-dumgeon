@@ -13,12 +13,12 @@ MonoBehaviour:
   m_Name: ManeulDan
   m_EditorClassIdentifier: Assembly-CSharp::DungeonCore.MonsterData
   monsterName: ManeulDan
-  maxHP: 5
-  attack: 6
-  defense: 1
+  maxHP: 4
+  attack: 5
+  defense: 0
   speed: 100
   detectRange: 5
-  xpReward: 5
+  xpReward: 6
   sprite: {fileID: -1345304132488669475, guid: c64db227499d7df4aa16dab39b0804dc, type: 3}
   behavior: 0
   actionsPerTurn: 1
