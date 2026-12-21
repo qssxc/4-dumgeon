@@ -6,19 +6,43 @@ namespace DungeonCore
     ///   LayoutStage(방 배치) → LoopStage(루프 연결) → RoleStage(입구/출구/보물방)
     ///   → NormalizeStage(좌표 정규화) → BuildStage(Room 생성·문·그리기)
     ///
+    /// 같은 seed와 settings면 항상 같은 던전이 나온다. 전역 UnityEngine.Random은 쓰지 않는다.
     /// 단계 순서를 바꾸면 난수 소비 순서가 바뀌어 같은 seed에서도 다른 던전이 나온다.
     /// </summary>
     public class DungeonGenerator
     {
         private const int MapMargin = 2;
 
-        public GeneratedDungeon Generate(GenerationSettings settings)
+        public GeneratedDungeon Generate(GenerationSettings settings, int seed)
         {
-            var layout = LayoutStage.Build(settings);
-            LoopStage.Apply(layout, settings.extraLoopChance);
-            var roles = RoleStage.Assign(layout, settings.treasureRoomChance);
+            var rng = new DungeonRandom(seed);
+
+            var layout = LayoutStage.Build(settings, rng);
+            LoopStage.Apply(layout, settings.extraLoopChance, rng);
+            var roles = RoleStage.Assign(layout, settings.treasureRoomChance, rng);
             var mapSize = NormalizeStage.Apply(layout, MapMargin);
-            return BuildStage.Build(layout, roles, mapSize);
+
+            var dungeon = BuildStage.Build(layout, roles, mapSize);
+            dungeon.Seed = seed;
+            return dungeon;
+        }
+
+        /// <summary>
+        /// 게임 한 판의 seed와 층 번호로 그 층의 seed를 만든다. 같은 판 seed면 층마다 항상 같은 던전이
+        /// 나오고, 층끼리는 서로 다른 던전이 나온다. (HashCode.Combine은 프로세스마다 달라서 쓰지 않음)
+        /// </summary>
+        public static int FloorSeed(int runSeed, int depth)
+        {
+            unchecked
+            {
+                uint h = (uint)runSeed ^ ((uint)depth * 0x9E3779B9u);
+                h ^= h >> 16;
+                h *= 0x85EBCA6Bu;
+                h ^= h >> 13;
+                h *= 0xC2B2AE35u;
+                h ^= h >> 16;
+                return (int)h;
+            }
         }
     }
 }

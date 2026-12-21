@@ -11,5 +11,6 @@ namespace DungeonCore
         public EntranceRoom Entrance;
         public ExitRoom Exit;
         public List<Vector2Int> DoorPositions = new();
+        public int Seed; // 이 층을 만든 seed - 같은 값으로 다시 생성하면 같은 던전이 나온다
     }
 }

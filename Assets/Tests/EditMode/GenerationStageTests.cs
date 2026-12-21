@@ -86,12 +86,12 @@ namespace DungeonCore.Tests
         {
             var prev = new RectInt(10, 10, 6, 8);
             for (int seed = 0; seed < SeedCount; seed++)
-            using (new SeededRandom(seed))
             {
+                var rng = new DungeonRandom(seed);
                 foreach (var dir in GridUtils.Directions4)
                 {
-                    int w = Random.Range(3, 12), h = Random.Range(3, 12);
-                    var c = LayoutStage.ComputeCandidateBounds(prev, dir, w, h);
+                    int w = rng.Range(3, 12), h = rng.Range(3, 12);
+                    var c = LayoutStage.ComputeCandidateBounds(prev, dir, w, h, rng);
 
                     Assert.AreEqual((w, h), (c.width, c.height), $"seed {seed} dir {dir}: 크기");
                     Assert.IsTrue(LoopStage.AreAdjacent(prev, c), $"seed {seed} dir {dir}: {c}가 {prev}와 인접하지 않음");
@@ -106,11 +106,11 @@ namespace DungeonCore.Tests
         public void TryPlaceRoom_AddsAdjacentRoomAndEdge()
         {
             for (int seed = 0; seed < SeedCount; seed++)
-            using (new SeededRandom(seed))
             {
+                var rng = new DungeonRandom(seed);
                 var layout = MakeLayout(new RectInt(0, 0, 6, 6), new RectInt(-20, -20, 4, 4));
 
-                Assert.IsTrue(LayoutStage.TryPlaceRoom(layout, 0, 4, 8, out int idx), $"seed {seed}");
+                Assert.IsTrue(LayoutStage.TryPlaceRoom(layout, rng, 0, 4, 8, out int idx), $"seed {seed}");
                 Assert.AreEqual(2, idx);
                 Assert.AreEqual(3, layout.Count);
                 Assert.AreEqual(1, layout.Edges.Count);
@@ -136,8 +136,7 @@ namespace DungeonCore.Tests
                 new RectInt(-30, 0, 29, 3),    // 왼쪽
                 new RectInt(4, 0, 29, 3));     // 오른쪽
 
-            using (new SeededRandom(0))
-                Assert.IsFalse(LayoutStage.TryPlaceRoom(layout, 0, 3, 5, out int idx));
+            Assert.IsFalse(LayoutStage.TryPlaceRoom(layout, new DungeonRandom(0), 0, 3, 5, out _));
             Assert.AreEqual(5, layout.Count, "실패하면 방을 추가하지 않아야 함");
             Assert.IsEmpty(layout.Edges);
         }
@@ -147,9 +146,9 @@ namespace DungeonCore.Tests
         [Test]
         public void WeightedChoice_ReturnsMinusOne_WhenNoPositiveWeight()
         {
-            Assert.AreEqual(-1, LayoutStage.WeightedChoice(new float[0]));
-            Assert.AreEqual(-1, LayoutStage.WeightedChoice(new[] { 0f, 0f }));
-            Assert.AreEqual(-1, LayoutStage.WeightedChoice(new[] { -1f, 0f }));
+            Assert.AreEqual(-1, LayoutStage.WeightedChoice(new float[0], new DungeonRandom(0)));
+            Assert.AreEqual(-1, LayoutStage.WeightedChoice(new[] { 0f, 0f }, new DungeonRandom(0)));
+            Assert.AreEqual(-1, LayoutStage.WeightedChoice(new[] { -1f, 0f }, new DungeonRandom(0)));
         }
 
         [Test]
@@ -158,8 +157,7 @@ namespace DungeonCore.Tests
             var weights = new[] { 0f, -2f, 1f, 0f, 3f };
             var picked = new HashSet<int>();
             for (int seed = 0; seed < SeedCount; seed++)
-            using (new SeededRandom(seed))
-                picked.Add(LayoutStage.WeightedChoice(weights));
+                picked.Add(LayoutStage.WeightedChoice(weights, new DungeonRandom(seed)));
 
             CollectionAssert.AreEquivalent(new[] { 2, 4 }, picked);
         }
@@ -172,9 +170,7 @@ namespace DungeonCore.Tests
             var settings = new GenerationSettings();
             for (int seed = 0; seed < SeedCount; seed++)
             {
-                RoomLayout layout;
-                using (new SeededRandom(seed))
-                    layout = LayoutStage.Build(settings);
+                var layout = LayoutStage.Build(settings, new DungeonRandom(seed));
                 string at = $"seed {seed}";
 
                 Assert.AreEqual(0, layout.EntranceIndex, at);
@@ -220,8 +216,7 @@ namespace DungeonCore.Tests
         public void LoopStage_ConnectsAdjacentContentRooms_AndSkipsTunnels()
         {
             var layout = MakeLoopLayout();
-            using (new SeededRandom(0))
-                LoopStage.Apply(layout, 1f);
+            LoopStage.Apply(layout, 1f, new DungeonRandom(0));
 
             var pairs = layout.Edges.Select(e => (e.A, e.B)).ToList();
             CollectionAssert.AreEquivalent(new[] { (0, 1), (0, 2) }, pairs);
@@ -231,8 +226,7 @@ namespace DungeonCore.Tests
         public void LoopStage_AddsNothing_WhenChanceIsZero()
         {
             var layout = MakeLoopLayout();
-            using (new SeededRandom(0))
-                LoopStage.Apply(layout, 0f);
+            LoopStage.Apply(layout, 0f, new DungeonRandom(0));
             Assert.AreEqual(1, layout.Edges.Count);
         }
 
@@ -266,12 +260,10 @@ namespace DungeonCore.Tests
         public void RoleStage_ExitIsFarthestContentRoom()
         {
             var layout = MakeChainLayout();
-            using (new SeededRandom(0))
-                Assert.AreEqual(3, RoleStage.Assign(layout, 0f).Exit);
+            Assert.AreEqual(3, RoleStage.Assign(layout, 0f, new DungeonRandom(0)).Exit);
 
             MakeTunnel(layout, 3); // 통로는 출구가 될 수 없다
-            using (new SeededRandom(0))
-                Assert.AreEqual(2, RoleStage.Assign(layout, 0f).Exit);
+            Assert.AreEqual(2, RoleStage.Assign(layout, 0f, new DungeonRandom(0)).Exit);
         }
 
         [Test]
@@ -280,9 +272,8 @@ namespace DungeonCore.Tests
             for (int seed = 0; seed < SeedCount; seed++)
             {
                 var layout = MakeChainLayout();
-                RoomRoles none, some;
-                using (new SeededRandom(seed)) none = RoleStage.Assign(layout, 0f);
-                using (new SeededRandom(seed)) some = RoleStage.Assign(layout, 1f);
+                var none = RoleStage.Assign(layout, 0f, new DungeonRandom(seed));
+                var some = RoleStage.Assign(layout, 1f, new DungeonRandom(seed));
 
                 Assert.IsNull(none.Treasure, $"seed {seed}");
                 Assert.IsTrue(some.Treasure is 1 or 2, $"seed {seed}: 보물방 {some.Treasure}");
@@ -294,8 +285,7 @@ namespace DungeonCore.Tests
         {
             var layout = MakeLayout(new RectInt(0, 0, 5, 5), new RectInt(6, 0, 5, 5));
             layout.Edges.Add(new RoomEdge(0, 1));
-            using (new SeededRandom(0))
-                Assert.IsNull(RoleStage.Assign(layout, 1f).Treasure);
+            Assert.IsNull(RoleStage.Assign(layout, 1f, new DungeonRandom(0)).Treasure);
         }
 
         // ═════════════ NormalizeStage ═════════════

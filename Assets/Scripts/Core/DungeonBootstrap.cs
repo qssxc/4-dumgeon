@@ -13,6 +13,10 @@ namespace DungeonCore
     {
         [SerializeField] private GenerationSettings settings = new();
 
+        [Tooltip("0이면 게임마다 무작위 seed. 0이 아니면 이 값으로 고정 - 층마다 항상 같은 던전이 나온다(디버깅용).")]
+        [SerializeField] private int fixedRunSeed = 0;
+        private int runSeed; // 이번 판의 seed. 층 seed = DungeonGenerator.FloorSeed(runSeed, 층)
+
         [SerializeField] private PlayerController playerPrefab;
         [SerializeField] private MonsterController monsterPrefab;
 
@@ -97,6 +101,8 @@ namespace DungeonCore
             // 새 게임 시작 시 한 번만 초기화 - 층 전환마다 다시 부르면 감정 상태가 리셋되므로
             // GenerateLevel()이 아니라 여기(최초 1회만 실행되는 Start)에 둔다.
             IdentifyManager.CreateNew(itemPool, appearances);
+
+            runSeed = fixedRunSeed != 0 ? fixedRunSeed : new System.Random().Next(1, int.MaxValue);
 
             devConsole = gameObject.AddComponent<DevConsole>();
             RegisterConsoleCommands();
@@ -225,6 +231,17 @@ namespace DungeonCore
             devConsole.RegisterCommand("depth", "현재 층 번호 출력", _ =>
                 devConsole.Print($"현재 층: {currentDepth}"));
 
+            devConsole.RegisterCommand("seed", "seed 출력. 예: seed 1234 (판 seed를 바꾸고 현재 층을 다시 생성)", args =>
+            {
+                if (args.Length > 0)
+                {
+                    RequirePlayer();
+                    runSeed = int.Parse(args[0]);
+                    GenerateLevel();
+                }
+                devConsole.Print($"판 seed {runSeed} / {currentDepth}층 seed {DungeonGenerator.FloorSeed(runSeed, currentDepth)}");
+            });
+
             devConsole.RegisterCommand("give", "아이템 지급. 예: give 0 (목록은 items)", args =>
             {
                 RequirePlayer();
@@ -272,7 +289,7 @@ namespace DungeonCore
         private void GenerateLevel()
         {
             var generator = new DungeonGenerator();
-            GeneratedDungeon dungeon = generator.Generate(settings);
+            GeneratedDungeon dungeon = generator.Generate(settings, DungeonGenerator.FloorSeed(runSeed, currentDepth));
             currentMap = dungeon.Map;
 
             // 이전 층 정리 (렌더러 오브젝트 + 몬스터 + 아이템 + 함정 전부)
@@ -317,7 +334,7 @@ namespace DungeonCore
 
             int treasureCount = dungeon.Rooms.FindAll(r => r is TreasureRoom).Count;
             int standardCount = dungeon.Rooms.FindAll(r => r is StandardRoom).Count;
-            Debug.Log($"던전 생성 완료. 방 {dungeon.Rooms.Count}개 " +
+            Debug.Log($"던전 생성 완료 ({currentDepth}층, 판 seed {runSeed}, 층 seed {dungeon.Seed}). 방 {dungeon.Rooms.Count}개 " +
                       $"(입구 1, 출구 1, 보물방 {treasureCount}, 일반 {standardCount}), " +
                       $"몬스터 {monsterCount}마리. WASD로 이동/공격, 계단에서 E로 다음 층.");
 

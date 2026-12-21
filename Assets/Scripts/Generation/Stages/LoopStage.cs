@@ -9,7 +9,7 @@ namespace DungeonCore
     /// </summary>
     internal static class LoopStage
     {
-        public static void Apply(RoomLayout layout, float extraLoopChance)
+        public static void Apply(RoomLayout layout, float extraLoopChance, DungeonRandom rng)
         {
             var existing = new HashSet<(int, int)>();
             foreach (var e in layout.Edges) existing.Add(Canonical(e.A, e.B));
@@ -25,7 +25,7 @@ namespace DungeonCore
                     if (existing.Contains(key)) continue;
                     if (!AreAdjacent(layout.Bounds[i], layout.Bounds[j])) continue;
 
-                    if (Random.value < extraLoopChance)
+                    if (rng.Value() < extraLoopChance)
                     {
                         layout.Edges.Add(new RoomEdge(i, j));
                         existing.Add(key);

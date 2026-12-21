@@ -7,12 +7,9 @@ using UnityEngine;
 namespace DungeonCore.Tests
 {
     /// <summary>
-    /// 현재 DungeonGenerator의 동작을 고정하는 테스트 (리팩터링 안전망).
+    /// DungeonGenerator 전체 동작을 고정하는 테스트 (리팩터링 안전망).
     /// 여러 seed로 생성한 던전이 항상 지켜야 하는 불변 조건과,
     /// 특정 seed의 결과 지문(fingerprint)을 검사한다.
-    ///
-    /// 생성기가 아직 전역 UnityEngine.Random을 쓰므로 Random.InitState로 seed를 고정한다.
-    /// (RNG 주입 이후에는 seed를 Generate 인자로 넘기도록 바뀐다.)
     /// </summary>
     public class DungeonGeneratorTests
     {
@@ -35,19 +32,7 @@ namespace DungeonCore.Tests
                 samples.Add((seed, Generate(seed)));
         }
 
-        private GeneratedDungeon Generate(int seed)
-        {
-            var saved = Random.state;
-            try
-            {
-                Random.InitState(seed);
-                return new DungeonGenerator().Generate(settings);
-            }
-            finally
-            {
-                Random.state = saved;
-            }
-        }
+        private GeneratedDungeon Generate(int seed) => new DungeonGenerator().Generate(settings, seed);
 
         /// <summary>모든 샘플에 check를 돌려, 실패한 seed와 사유를 모아 한 번에 보고한다.</summary>
         private void ForEachSample(System.Func<GeneratedDungeon, string> check)
@@ -71,9 +56,37 @@ namespace DungeonCore.Tests
                 Assert.AreEqual(Fingerprint(Generate(seed)), Fingerprint(Generate(seed)), $"seed {seed}");
         }
 
-        [TestCase(1, ExpectedResult = "d8d592f774d925e5")]
-        [TestCase(42, ExpectedResult = "f99144197ee16ae6")]
-        [TestCase(2024, ExpectedResult = "51260273c28e1e1b")]
+        [Test]
+        public void DifferentSeeds_ProduceDifferentDungeons()
+        {
+            var distinct = samples.Select(s => Fingerprint(s.dungeon)).Distinct().Count();
+            Assert.AreEqual(SeedCount, distinct);
+        }
+
+        [Test]
+        public void Generate_RecordsSeed_AndLeavesGlobalRandomUntouched()
+        {
+            var before = Random.state;
+            var d = Generate(77);
+            Assert.AreEqual(77, d.Seed);
+            Assert.AreEqual(before, Random.state, "생성기가 전역 UnityEngine.Random을 소비함");
+        }
+
+        [Test]
+        public void FloorSeed_IsStablePerFloor_AndDiffersAcrossFloorsAndRuns()
+        {
+            Assert.AreEqual(DungeonGenerator.FloorSeed(1234, 3), DungeonGenerator.FloorSeed(1234, 3));
+
+            var floors = Enumerable.Range(1, 50).Select(depth => DungeonGenerator.FloorSeed(1234, depth));
+            Assert.AreEqual(50, floors.Distinct().Count(), "같은 판의 층끼리 seed가 겹침");
+
+            var runs = Enumerable.Range(1, 50).Select(run => DungeonGenerator.FloorSeed(run, 1));
+            Assert.AreEqual(50, runs.Distinct().Count(), "다른 판의 1층끼리 seed가 겹침");
+        }
+
+        [TestCase(1, ExpectedResult = "78de248d0b0fb38b")]
+        [TestCase(42, ExpectedResult = "50555da650772825")]
+        [TestCase(2024, ExpectedResult = "be0ca9eacf44dbe1")]
         public string Seed_ProducesKnownLayout(int seed)
         {
             // 생성 결과가 바뀌면 실패한다. RNG 소비 순서를 의도적으로 바꾼 경우에만 값을 갱신할 것.

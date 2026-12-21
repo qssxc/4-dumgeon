@@ -10,17 +10,17 @@ namespace DungeonCore
     /// </summary>
     internal static class RoleStage
     {
-        public static RoomRoles Assign(RoomLayout layout, float treasureRoomChance)
+        public static RoomRoles Assign(RoomLayout layout, float treasureRoomChance, DungeonRandom rng)
         {
             int entrance = layout.EntranceIndex;
             int exit = FindFarthestContentRoom(layout, entrance);
 
             int? treasure = null;
-            if (Random.value < treasureRoomChance)
+            if (rng.Value() < treasureRoomChance)
             {
                 treasure = layout.Contents
                     .Where(i => i != entrance && i != exit)
-                    .OrderBy(_ => Random.value)
+                    .OrderBy(_ => rng.Value())
                     .Select(i => (int?)i)
                     .FirstOrDefault();
             }
