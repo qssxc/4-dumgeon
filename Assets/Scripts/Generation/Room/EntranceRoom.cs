@@ -16,7 +16,7 @@ namespace DungeonCore
             canvas.CarveRect(Bounds);
         }
 
-        public override List<Vector2Int> GetContentSpawnPoints(int count)
+        public override List<Vector2Int> GetContentSpawnPoints(int count, DungeonRandom rng)
         {
             return new List<Vector2Int>(); // 입구방은 항상 안전지대
         }

@@ -1,0 +1,250 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace DungeonCore.Tests
+{
+    /// <summary>MapAnalysis(이동 그래프·길목)와 SpawnPlanner(스폰 위치 규칙) 테스트.</summary>
+    public class SpawnPlannerTests
+    {
+        private const int SeedCount = 200;
+
+        /// <summary>문자열 지도로 맵을 만든다. '.' = 바닥, 그 외 = 벽. 첫 줄이 가장 위(y 최대).</summary>
+        private static DungeonMap MakeMap(params string[] rows)
+        {
+            var floor = new HashSet<Vector2Int>();
+            for (int r = 0; r < rows.Length; r++)
+            for (int x = 0; x < rows[r].Length; x++)
+                if (rows[r][x] == '.')
+                    floor.Add(new Vector2Int(x, rows.Length - 1 - r));
+            return new DungeonMap(rows.Max(r => r.Length), rows.Length, floor);
+        }
+
+        private static Vector2Int V(int x, int y) => new Vector2Int(x, y);
+
+        // ═════════════ MapAnalysis ═════════════
+
+        [Test]
+        public void Neighbors_FollowDiagonalCornerRule()
+        {
+            // 양옆이 모두 벽인 대각선은 못 지나간다
+            var closed = MakeMap("#.", ".#");
+            Assert.IsEmpty(MapAnalysis.Neighbors(closed, V(0, 0)));
+
+            // 한쪽이라도 열려 있으면 지나갈 수 있다
+            var open = MakeMap("..", ".#");
+            CollectionAssert.AreEquivalent(new[] { V(0, 1), V(1, 1) }, MapAnalysis.Neighbors(open, V(0, 0)));
+
+            // avoid 칸으로는 들어가지 않지만, 바닥이므로 그 옆을 대각선으로 비켜 지나갈 수는 있다
+            var avoid = new HashSet<Vector2Int> { V(0, 1) };
+            CollectionAssert.AreEquivalent(new[] { V(1, 1) }, MapAnalysis.Neighbors(open, V(0, 0), avoid));
+        }
+
+        [Test]
+        public void FindChokepoints_OneWideCorridor_InnerTilesAreChokepoints()
+        {
+            var map = MakeMap(".....");
+            CollectionAssert.AreEquivalent(new[] { V(1, 0), V(2, 0), V(3, 0) }, MapAnalysis.FindChokepoints(map));
+        }
+
+        [Test]
+        public void FindChokepoints_TwoWideCorridor_HasNone()
+        {
+            var map = MakeMap(".....", ".....");
+            Assert.IsEmpty(MapAnalysis.FindChokepoints(map));
+        }
+
+        [Test]
+        public void FindChokepoints_DoorBetweenRooms_IsTheOnlyChokepoint()
+        {
+            var map = MakeMap(
+                "...#...",
+                ".......",
+                "...#...");
+            CollectionAssert.AreEquivalent(new[] { V(3, 1) }, MapAnalysis.FindChokepoints(map));
+        }
+
+        [Test]
+        public void FindChokepoints_RespectsAvoidedTiles()
+        {
+            // 2칸 폭 통로라도 한 칸을 피하면 남은 칸이 길목이 된다
+            var map = MakeMap("...", "...");
+            Assert.IsEmpty(MapAnalysis.FindChokepoints(map));
+            var avoid = new HashSet<Vector2Int> { V(1, 1) };
+            CollectionAssert.AreEquivalent(new[] { V(1, 0) }, MapAnalysis.FindChokepoints(map, avoid));
+        }
+
+        [Test]
+        public void FindChokepoints_MatchesBruteForce_OnGeneratedDungeons()
+        {
+            // 작은 seed 몇 개로 "칸 하나를 피해 보고 연결이 끊기는지" 전수 검사와 비교
+            var settings = new GenerationSettings { roomCount = 4 };
+            for (int seed = 0; seed < 5; seed++)
+            {
+                var map = new DungeonGenerator().Generate(settings, seed).Map;
+                var tiles = map.GetAllWalkableTiles().ToList();
+
+                var expected = new HashSet<Vector2Int>();
+                foreach (var t in tiles)
+                {
+                    var avoid = new HashSet<Vector2Int> { t };
+                    var start = tiles.First(o => o != t);
+                    if (MapAnalysis.Reachable(map, start, avoid).Count != tiles.Count - 1)
+                        expected.Add(t);
+                }
+
+                CollectionAssert.AreEquivalent(expected, MapAnalysis.FindChokepoints(map), $"seed {seed}");
+            }
+        }
+
+        // ═════════════ SpawnPlanner ═════════════
+
+        private static readonly SpawnRules Rules = new SpawnRules
+        {
+            MonsterCount = 12,
+            TrapCount = 10,
+            FoodCount = 2,
+            ItemChancePerRoom = 0.35f,
+            EntranceSafeRadius = 4,
+        };
+
+        private List<(int seed, GeneratedDungeon dungeon, SpawnPlan plan)> samples;
+
+        [OneTimeSetUp]
+        public void PlanSamples()
+        {
+            var settings = new GenerationSettings();
+            samples = new List<(int, GeneratedDungeon, SpawnPlan)>();
+            for (int seed = 0; seed < SeedCount; seed++)
+            {
+                var d = new DungeonGenerator().Generate(settings, seed);
+                samples.Add((seed, d, SpawnPlanner.Plan(d, Rules, new DungeonRandom(seed))));
+            }
+        }
+
+        private void ForEachSample(System.Func<GeneratedDungeon, SpawnPlan, string> check)
+        {
+            var failures = new List<string>();
+            foreach (var (seed, d, plan) in samples)
+            {
+                string error = check(d, plan);
+                if (error != null) failures.Add($"seed {seed}: {error}");
+            }
+            Assert.IsEmpty(failures, $"{failures.Count}/{SeedCount}개 seed 실패:\n" + string.Join("\n", failures.Take(10)));
+        }
+
+        private static bool InSafeZone(GeneratedDungeon d, Vector2Int t) =>
+            d.Entrance.Bounds.Contains(t) || GridUtils.ManhattanDistance(t, d.Entrance.Center) <= Rules.EntranceSafeRadius;
+
+        private static string CheckCommon(GeneratedDungeon d, List<Vector2Int> list, string what)
+        {
+            if (list.Distinct().Count() != list.Count) return $"{what} 위치 중복";
+            var bad = list.FirstOrDefault(t => !d.Map.IsWalkable(t));
+            if (list.Any(t => !d.Map.IsWalkable(t))) return $"{what} {bad}가 벽";
+            if (list.Contains(d.Exit.StairsPosition)) return $"{what}가 계단 위";
+            return null;
+        }
+
+        [Test]
+        public void SameSeed_ProducesSamePlan()
+        {
+            var settings = new GenerationSettings();
+            var d = new DungeonGenerator().Generate(settings, 5);
+            var a = SpawnPlanner.Plan(d, Rules, new DungeonRandom(9));
+            var b = SpawnPlanner.Plan(d, Rules, new DungeonRandom(9));
+            CollectionAssert.AreEqual(a.Monsters, b.Monsters);
+            CollectionAssert.AreEqual(a.Items, b.Items);
+            CollectionAssert.AreEqual(a.Food, b.Food);
+            CollectionAssert.AreEqual(a.Traps, b.Traps);
+        }
+
+        [Test]
+        public void ZeroCounts_ProduceNoMonstersFoodOrTraps()
+        {
+            var d = samples[0].dungeon;
+            var plan = SpawnPlanner.Plan(d, new SpawnRules { EntranceSafeRadius = 4 }, new DungeonRandom(0));
+            Assert.IsEmpty(plan.Monsters);
+            Assert.IsEmpty(plan.Food);
+            Assert.IsEmpty(plan.Traps);
+            Assert.AreEqual(d.Rooms.Count(r => r is TreasureRoom), plan.Items.Count, "확률 0이면 보물방 확정분만");
+        }
+
+        [Test]
+        public void Monsters_AreOutsideEntranceRoomAndSafeRadius()
+        {
+            ForEachSample((d, plan) =>
+            {
+                if (plan.Monsters.Count != Rules.MonsterCount) return $"몬스터 {plan.Monsters.Count}마리";
+                var common = CheckCommon(d, plan.Monsters, "몬스터");
+                if (common != null) return common;
+                var bad = plan.Monsters.Where(t => InSafeZone(d, t)).ToList();
+                return bad.Count == 0 ? null : $"몬스터가 입구 안전지대에 있음: {bad[0]}";
+            });
+        }
+
+        [Test]
+        public void Items_AreInsideItemRooms()
+        {
+            ForEachSample((d, plan) =>
+            {
+                var common = CheckCommon(d, plan.Items, "아이템");
+                if (common != null) return common;
+
+                foreach (var item in plan.Items)
+                {
+                    var room = d.Rooms.FirstOrDefault(r => r.Bounds.Contains(item));
+                    if (room == null) return $"아이템 {item}가 방 밖";
+                    if (room is EntranceRoom || room is TunnelRoom) return $"아이템 {item}가 {room.GetType().Name}에 있음";
+                }
+
+                var treasure = d.Rooms.OfType<TreasureRoom>().FirstOrDefault();
+                if (treasure != null && !plan.Items.Contains(treasure.Center)) return "보물방 중앙에 아이템 없음";
+                return null;
+            });
+        }
+
+        [Test]
+        public void Food_AvoidsStartStairsAndItems()
+        {
+            ForEachSample((d, plan) =>
+            {
+                if (plan.Food.Count != Rules.FoodCount) return $"음식 {plan.Food.Count}개";
+                var common = CheckCommon(d, plan.Food, "음식");
+                if (common != null) return common;
+                if (plan.Food.Contains(d.Entrance.Center)) return "음식이 시작 지점 위";
+                if (plan.Food.Any(plan.Items.Contains)) return "음식이 아이템과 겹침";
+                return null;
+            });
+        }
+
+        [Test]
+        public void Traps_AvoidSafeZoneDoorsAndOtherSpawns()
+        {
+            ForEachSample((d, plan) =>
+            {
+                if (plan.Traps.Count != Rules.TrapCount) return $"함정 {plan.Traps.Count}개";
+                var common = CheckCommon(d, plan.Traps, "함정");
+                if (common != null) return common;
+                if (plan.Traps.Any(t => InSafeZone(d, t))) return "함정이 입구 안전지대에 있음";
+                if (plan.Traps.Any(d.DoorPositions.Contains)) return "함정이 문 위";
+                var others = new HashSet<Vector2Int>(plan.Monsters.Concat(plan.Items).Concat(plan.Food));
+                if (plan.Traps.Any(others.Contains)) return "함정이 다른 스폰과 겹침";
+                return null;
+            });
+        }
+
+        [Test]
+        public void Traps_NeverBlockAnyPath()
+        {
+            // 함정 칸을 전부 피해서도 나머지 바닥은 시작 지점에서 모두 닿아야 한다
+            ForEachSample((d, plan) =>
+            {
+                var traps = new HashSet<Vector2Int>(plan.Traps);
+                int open = d.Map.GetAllWalkableTiles().Count - traps.Count;
+                int reached = MapAnalysis.Reachable(d.Map, d.Entrance.Center, traps).Count;
+                return reached == open ? null : $"함정 때문에 {open - reached}칸이 고립됨";
+            });
+        }
+    }
+}

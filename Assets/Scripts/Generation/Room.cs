@@ -24,8 +24,8 @@ namespace DungeonCore
         /// <summary>이 방의 모양을 캔버스에 그린다. 서브클래스마다 다르게 구현.</summary>
         public abstract void Paint(DungeonCanvas canvas);
 
-        /// <summary>몬스터/아이템을 놓을 후보 위치. 기본은 방 내부 랜덤 지점.</summary>
-        public virtual List<Vector2Int> GetContentSpawnPoints(int count)
+        /// <summary>아이템을 놓을 후보 위치 (SpawnPlanner가 사용). 기본은 방 가장자리를 뺀 내부 랜덤 지점.</summary>
+        public virtual List<Vector2Int> GetContentSpawnPoints(int count, DungeonRandom rng)
         {
             var points = new List<Vector2Int>();
             int attempts = 0;
@@ -33,8 +33,8 @@ namespace DungeonCore
             {
                 attempts++;
                 var p = new Vector2Int(
-                    Random.Range(Bounds.xMin + 1, Bounds.xMax - 1),
-                    Random.Range(Bounds.yMin + 1, Bounds.yMax - 1)
+                    rng.Range(Bounds.xMin + 1, Bounds.xMax - 1),
+                    rng.Range(Bounds.yMin + 1, Bounds.yMax - 1)
                 );
                 if (!points.Contains(p)) points.Add(p);
             }

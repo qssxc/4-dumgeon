@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -16,6 +17,8 @@ namespace DungeonCore
         [Tooltip("0이면 게임마다 무작위 seed. 0이 아니면 이 값으로 고정 - 층마다 항상 같은 던전이 나온다(디버깅용).")]
         [SerializeField] private int fixedRunSeed = 0;
         private int runSeed; // 이번 판의 seed. 층 seed = DungeonGenerator.FloorSeed(runSeed, 층)
+        private const int SpawnSeedSalt = 0x2545F491; // 층 seed에서 스폰용 난수열을 갈라내는 값
+        private readonly DungeonRandom consoleRng = new(System.Environment.TickCount); // 콘솔 spawn 전용 (재현 불필요)
 
         [SerializeField] private PlayerController playerPrefab;
         [SerializeField] private MonsterController monsterPrefab;
@@ -324,10 +327,22 @@ namespace DungeonCore
                 gameObject.AddComponent<TileEffectManager>();
             TileEffectManager.Instance.Bind(dungeon.Map, currentPlayer);
 
-            SpawnMonstersAcrossMap(dungeon, currentPlayer, playerStart);
-            SpawnItems(dungeon);
-            SpawnFood(dungeon, playerStart);
-            SpawnTraps(dungeon, playerStart);
+            // 스폰 위치는 SpawnPlanner가 정하고, 여기서는 어떤 몬스터/아이템인지 골라 생성만 한다.
+            // 생성과 다른 난수열을 쓰도록 층 seed에서 파생 - 같은 seed면 스폰도 똑같이 재현된다.
+            var spawnRng = new DungeonRandom(dungeon.Seed ^ SpawnSeedSalt);
+            var plan = SpawnPlanner.Plan(dungeon, new SpawnRules
+            {
+                MonsterCount = monsterCount,
+                TrapCount = trapPrefab != null && trapPool.Count > 0 ? trapCount : 0,
+                FoodCount = itemPickupPrefab != null && foodPool.Count > 0 ? foodPerFloor : 0,
+                ItemChancePerRoom = itemSpawnChancePerRoom,
+                EntranceSafeRadius = entranceSafeRadius,
+            }, spawnRng);
+
+            SpawnMonsters(plan, dungeon.Map, spawnRng);
+            SpawnItems(plan, spawnRng);
+            SpawnFood(plan, spawnRng);
+            SpawnTraps(plan, spawnRng);
             SetupCamera(currentPlayer.transform);
 
             SetupFog(dungeon.Map, renderer);
@@ -366,46 +381,38 @@ namespace DungeonCore
             currentFog?.Recompute();
         }
 
-        private void SpawnTraps(GeneratedDungeon dungeon, Vector2Int playerStart)
+        private void SpawnTraps(SpawnPlan plan, DungeonRandom rng)
         {
-            if (trapPrefab == null || trapPool.Count == 0) return;
-
-            // 입구 근처/계단/몬스터·아이템이 이미 있는 칸은 제외
-            var candidates = dungeon.Map.GetAllWalkableTiles()
-                .Where(t => GridUtils.ManhattanDistance(t, playerStart) > entranceSafeRadius)
-                .Where(t => t != dungeon.Exit.StairsPosition)
-                .Where(t => MonsterController.FindAt(t) == null && ItemPickup.FindAt(t) == null)
-                .OrderBy(_ => Random.value)
-                .ToList();
-
-            int count = Mathf.Min(trapCount, candidates.Count);
-            for (int i = 0; i < count; i++)
+            if (trapPrefab == null) return;
+            foreach (var pos in plan.Traps)
             {
-                var data = PickTrap();
-                if (data == null) break;
-                var trap = Instantiate(trapPrefab);
-                trap.Init(data, candidates[i]);
+                var data = PickTrap(rng);
+                if (data == null) break; // 현재 층에 등장 가능한 함정이 없음
+                Instantiate(trapPrefab).Init(data, pos);
             }
         }
 
-        /// <summary>현재 층에 등장 가능한 함정 중 weight에 비례해 하나를 뽑는다.</summary>
-        private TrapData PickTrap()
+        private TrapData PickTrap(DungeonRandom rng) =>
+            PickByWeight(trapPool.Where(e => e != null).Select(e => (e.data, e.weight, e.minDepth)), rng);
+
+        /// <summary>
+        /// 현재 층(currentDepth)에 등장 가능한 후보 중 weight에 비례해 하나를 뽑는다.
+        /// minDepth 조건에 맞는 후보가 하나도 없으면 null.
+        /// </summary>
+        private T PickByWeight<T>(IEnumerable<(T data, float weight, int minDepth)> pool, DungeonRandom rng)
+            where T : Object
         {
-            float total = 0f;
-            foreach (var e in trapPool)
-                if (e != null && e.data != null && currentDepth >= e.minDepth && e.weight > 0f)
-                    total += e.weight;
+            var eligible = pool.Where(e => e.data != null && currentDepth >= e.minDepth && e.weight > 0f).ToList();
+            double total = eligible.Sum(e => (double)e.weight);
+            if (total <= 0) return null;
 
-            if (total <= 0f) return null;
-
-            float roll = Random.value * total;
-            foreach (var e in trapPool)
+            double roll = rng.Value() * total;
+            foreach (var e in eligible)
             {
-                if (e == null || e.data == null || currentDepth < e.minDepth || e.weight <= 0f) continue;
                 roll -= e.weight;
-                if (roll <= 0f) return e.data;
+                if (roll < 0) return e.data;
             }
-            return null;
+            return eligible[eligible.Count - 1].data; // 부동소수 오차 방어
         }
 
         private void HandleInteract()
@@ -457,87 +464,40 @@ namespace DungeonCore
             cam.transform.position = new Vector3(playerTransform.position.x, playerTransform.position.y, -10f);
         }
 
-        private void SpawnItems(GeneratedDungeon dungeon)
+        private void SpawnItems(SpawnPlan plan, DungeonRandom rng)
         {
             if (itemPickupPrefab == null || itemPool.Count == 0) return;
-
-            foreach (var room in dungeon.Rooms)
+            foreach (var pos in plan.Items)
             {
-                // 보물방은 항상 1개 확정, 나머지는 방마다 확률 판정 (EntranceRoom/TunnelRoom은
-                // GetContentSpawnPoints()가 항상 빈 리스트를 주므로 자동으로 제외됨)
-                bool guaranteed = room is TreasureRoom;
-                if (!guaranteed && Random.value >= itemSpawnChancePerRoom) continue;
-
-                var points = room.GetContentSpawnPoints(1);
-                foreach (var point in points)
-                {
-                    var itemData = itemPool[Random.Range(0, itemPool.Count)];
-                    var instance = ItemInstance.Create(itemData, 1);
-                    var pickup = Instantiate(itemPickupPrefab);
-                    pickup.Init(instance, point);
-                }
+                var itemData = itemPool[rng.Range(0, itemPool.Count)];
+                Instantiate(itemPickupPrefab).Init(ItemInstance.Create(itemData, 1), pos);
             }
         }
 
-        /// <summary>층마다 음식을 foodPerFloor개 확정 배치 (계단/다른 아이템 칸 제외, 입구 근처도 허용).</summary>
-        private void SpawnFood(GeneratedDungeon dungeon, Vector2Int playerStart)
+        /// <summary>층마다 확정으로 놓는 음식 (굶어 죽지 않도록 최소 공급량 보장).</summary>
+        private void SpawnFood(SpawnPlan plan, DungeonRandom rng)
         {
-            if (itemPickupPrefab == null || foodPool.Count == 0 || foodPerFloor <= 0) return;
-
-            var candidates = dungeon.Map.GetAllWalkableTiles()
-                .Where(t => t != playerStart && t != dungeon.Exit.StairsPosition && ItemPickup.FindAt(t) == null)
-                .OrderBy(_ => Random.value)
-                .Take(foodPerFloor)
-                .ToList();
-
-            foreach (var pos in candidates)
+            if (itemPickupPrefab == null || foodPool.Count == 0) return;
+            foreach (var pos in plan.Food)
             {
-                var data = foodPool[Random.Range(0, foodPool.Count)];
+                var data = foodPool[rng.Range(0, foodPool.Count)];
                 if (data == null) continue;
-                var pickup = Instantiate(itemPickupPrefab);
-                pickup.Init(ItemInstance.Create(data, 1), pos);
+                Instantiate(itemPickupPrefab).Init(ItemInstance.Create(data, 1), pos);
             }
         }
 
-        private void SpawnMonstersAcrossMap(GeneratedDungeon dungeon, PlayerController player, Vector2Int playerStart)
+        private void SpawnMonsters(SpawnPlan plan, DungeonMap map, DungeonRandom rng)
         {
-            var candidates = dungeon.Map.GetAllWalkableTiles()
-                .Where(tile => GridUtils.ManhattanDistance(tile, playerStart) > entranceSafeRadius)
-                .OrderBy(_ => Random.value)
-                .ToList();
-
-            int count = Mathf.Min(monsterCount, candidates.Count);
-            for (int i = 0; i < count; i++)
+            foreach (var pos in plan.Monsters)
             {
-                var data = PickMonster();
+                var data = PickMonster(rng);
                 if (data == null) break; // 풀이 비었거나 현재 층에 등장 가능한 몬스터가 없음
-                var monster = Instantiate(monsterPrefab);
-                monster.Init(data, dungeon.Map, player, candidates[i]);
+                Instantiate(monsterPrefab).Init(data, map, currentPlayer, pos);
             }
         }
 
-        /// <summary>
-        /// 현재 층(currentDepth)에 등장 가능한 몬스터 중 weight에 비례해 하나를 뽑는다.
-        /// minDepth 조건에 맞는 후보가 하나도 없으면 null.
-        /// </summary>
-        private MonsterData PickMonster()
-        {
-            float total = 0f;
-            foreach (var e in monsterPool)
-                if (e != null && e.data != null && currentDepth >= e.minDepth && e.weight > 0f)
-                    total += e.weight;
-
-            if (total <= 0f) return null;
-
-            float roll = Random.value * total;
-            foreach (var e in monsterPool)
-            {
-                if (e == null || e.data == null || currentDepth < e.minDepth || e.weight <= 0f) continue;
-                roll -= e.weight;
-                if (roll <= 0f) return e.data;
-            }
-            return null; // 부동소수 오차 방어 (사실상 도달 안 함)
-        }
+        private MonsterData PickMonster(DungeonRandom rng) =>
+            PickByWeight(monsterPool.Where(e => e != null).Select(e => (e.data, e.weight, e.minDepth)), rng);
 
         /// <summary>콘솔 spawn용 - center 주변의 비어있는 바닥 타일에 몬스터를 스폰.</summary>
         private void SpawnMonstersNear(Vector2Int center, int n)
@@ -548,13 +508,13 @@ namespace DungeonCore
                 .Where(t => t != currentPlayer.GridPosition && MonsterController.FindAt(t) == null)
                 .OrderBy(t => GridUtils.ManhattanDistance(t, center))
                 .Take(Mathf.Max(n * 3, n))   // 가까운 후보 중에서
-                .OrderBy(_ => Random.value)
+                .OrderBy(_ => consoleRng.Value())
                 .Take(n)
                 .ToList();
 
             foreach (var pos in candidates)
             {
-                var data = PickMonster();
+                var data = PickMonster(consoleRng);
                 if (data == null) break;
                 var monster = Instantiate(monsterPrefab);
                 monster.Init(data, currentMap, currentPlayer, pos);

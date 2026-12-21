@@ -83,7 +83,7 @@ namespace DungeonCore
             }
         }
 
-        public override List<Vector2Int> GetContentSpawnPoints(int count)
+        public override List<Vector2Int> GetContentSpawnPoints(int count, DungeonRandom rng)
         {
             return new List<Vector2Int>(); // 통로 방에는 몬스터/아이템을 두지 않음
         }
