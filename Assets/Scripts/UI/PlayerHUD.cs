@@ -18,6 +18,7 @@ namespace DungeonCore
         private TextMeshProUGUI levelText;
         private Image hungerFill;
         private TextMeshProUGUI hungerText;
+        private TextMeshProUGUI turnText;
 
         private static readonly Color HpColor = new Color(0.8f, 0.2f, 0.2f);
         private static readonly Color XpColor = new Color(0.3f, 0.6f, 0.9f);
@@ -48,6 +49,9 @@ namespace DungeonCore
                 string pts = p.TalentPoints > 0 ? $"  (특성P {p.TalentPoints})" : "";
                 levelText.text = $"Lv. {p.Level}{pts}";
             }
+
+            var tm = TurnManager.Instance;
+            if (tm != null) turnText.text = $"턴 {tm.TurnCount}";
 
             var h = player.Hunger;
             if (h != null)
@@ -92,6 +96,8 @@ namespace DungeonCore
             MakeBar(panel.transform, new Vector2(0, -56), 340, 10, BarBg, XpColor, out xpFill);
             MakeBar(panel.transform, new Vector2(0, -70), 340, 10, BarBg, SatiatedColor, out hungerFill);
             hungerText = MakeText(panel.transform, new Vector2(0, -82), 340, 20, 15, TextAlignmentOptions.TopLeft);
+            turnText = MakeText(panel.transform, new Vector2(0, -82), 340, 20, 15, TextAlignmentOptions.TopRight);
+            turnText.color = new Color(0.75f, 0.75f, 0.8f);
         }
 
         private void MakeBar(Transform parent, Vector2 pos, float w, float h, Color bg, Color fillColor, out Image fill)
