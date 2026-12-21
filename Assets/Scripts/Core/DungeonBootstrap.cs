@@ -76,8 +76,7 @@ namespace DungeonCore
         private bool fogHooked; // OnTurnCompleted 구독은 최초 1회만
 
         private CharacterSelectUI selectUI;
-        private GameOverUI gameOverUI;
-        private PauseMenu pauseMenu;
+        private GameUIInstaller gameUI;
         private DevConsole devConsole;
 
         [Header("UI")]
@@ -89,8 +88,11 @@ namespace DungeonCore
             // 타이틀 화면은 이제 별도 MainMenu 씬 담당. Game 씬에 진입하면 캐릭터 선택부터 시작.
 
             // UI 폰트를 전역 지정 (uGUI/OnGUI 전부 여기서 가져감). 가장 먼저 설정.
-            UIFont.SetOverride(uiFont);
-            UIFont.SetTMPOverride(uiFontTMP);
+            GameUIInstaller.ApplyFonts(uiFont, uiFontTMP);
+
+            gameUI = gameObject.AddComponent<GameUIInstaller>();
+            gameUI.OnRestart += RestartGame;
+            gameUI.OnToMenu += ReturnToMenu;
 
             // 새 게임 시작 시 한 번만 초기화 - 층 전환마다 다시 부르면 감정 상태가 리셋되므로
             // GenerateLevel()이 아니라 여기(최초 1회만 실행되는 Start)에 둔다.
@@ -293,27 +295,12 @@ namespace DungeonCore
                 currentPlayer.OnDied += HandlePlayerDied;
                 currentPlayer.ApplyClass(selectedClass);           // 선택된 클래스 외형 적용 (Init 전에)
 
-                var inventoryScreen = currentPlayer.gameObject.AddComponent<InventoryScreen>();
-                inventoryScreen.player = currentPlayer;
-
-                var hud = currentPlayer.gameObject.AddComponent<PlayerHUD>();
-                hud.player = currentPlayer;
-
-                var talentScreen = currentPlayer.gameObject.AddComponent<TalentScreen>();
-                talentScreen.player = currentPlayer;
-
-                // ESC 일시정지 메뉴 (계속/재시작/메인) - 게임오버와 같은 전환 로직 재활용
-                pauseMenu = gameObject.AddComponent<PauseMenu>();
-                pauseMenu.OnRestart += RestartGame;
-                pauseMenu.OnToMenu += ReturnToMenu;
+                // HUD/인벤토리/특성/일시정지/메시지 로그 (최초 1회)
+                gameUI.InstallPlayerUI(currentPlayer);
             }
             currentPlayer.Init(dungeon.Map, playerStart);
 
             currentStairsPos = dungeon.Exit.StairsPosition;
-
-            // 화면 메시지 로그 (최초 1회 생성)
-            if (MessageLog.Instance == null)
-                gameObject.AddComponent<MessageLog>();
 
             // 타일 효과(화염 등) 매니저를 이번 층의 맵/플레이어에 연결
             if (TileEffectManager.Instance == null)
@@ -415,21 +402,7 @@ namespace DungeonCore
 
         private void HandlePlayerDied()
         {
-            // 게임오버 화면 표시. 진행 중인 불/몬스터 정리는 하지 않고 화면만 덮는다
-            // (플레이어 입력은 PlayerController가 isDead로 이미 막음).
-            if (gameOverUI == null)
-            {
-                gameOverUI = gameObject.AddComponent<GameOverUI>();
-                gameOverUI.OnRestart += RestartGame;
-                gameOverUI.OnToMenu += ReturnToMenu;
-            }
-            // 사망 후에는 ESC 일시정지가 게임오버 화면 위에 겹치지 않도록 막는다
-            if (pauseMenu != null)
-            {
-                pauseMenu.Hide();
-                pauseMenu.Suppressed = true;
-            }
-            gameOverUI.Show(currentDepth);
+            gameUI.ShowGameOver(currentDepth);
         }
 
         private void RestartGame()
