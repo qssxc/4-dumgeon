@@ -13,6 +13,7 @@ namespace DungeonCore
         Poison,
         Hunger,  // 굶주림 (촉발자 없음)
         Ability, // 몬스터 특수 능력 (사망 폭발 등)
+        Venom,   // 맹독 (몸에 남는 지속 피해)
     }
 
     /// <summary>
@@ -40,6 +41,7 @@ namespace DungeonCore
         public static DamageSource Fire(ITurnActor by) => new(by, DamageKind.Fire);
         public static DamageSource Trap(ITurnActor by) => new(by, DamageKind.Trap);
         public static DamageSource Poison(ITurnActor by) => new(by, DamageKind.Poison);
+        public static DamageSource Venom(ITurnActor by) => new(by, DamageKind.Venom);
         public static DamageSource Unknown => new(null, DamageKind.Other);
     }
 

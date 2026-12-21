@@ -297,6 +297,49 @@ namespace DungeonCore
                 devConsole.Print($"상점 위치: {currentShopRoom.Bounds}");
             });
 
+            devConsole.RegisterCommand("freeze", "플레이어 빙결. 예: freeze 3 (기본 3턴)", args =>
+            {
+                RequirePlayer();
+                int turns = args.Length > 0 ? int.Parse(args[0]) : 3;
+                currentPlayer.Combatant.Status.ApplyFreeze(turns);
+                devConsole.Print($"빙결 {turns}턴");
+            });
+
+            devConsole.RegisterCommand("venom", "플레이어 맹독. 예: venom 2 5 (턴당 피해, 턴 수)", args =>
+            {
+                RequirePlayer();
+                int dmg = args.Length > 0 ? int.Parse(args[0]) : 2;
+                int turns = args.Length > 1 ? int.Parse(args[1]) : 5;
+                currentPlayer.Combatant.Status.ApplyVenom(dmg, turns, null);
+                devConsole.Print($"맹독: 턴당 {dmg} 피해, {turns}턴");
+            });
+
+            devConsole.RegisterCommand("tile", "플레이어 주변에 장판 생성. 예: tile frost 2 5 (fire|frost|poison|paralytic, 반경, 턴)", args =>
+            {
+                RequirePlayer();
+                var tiles = TileEffectManager.Instance;
+                if (tiles == null) { devConsole.Print("TileEffectManager 없음"); return; }
+                string kind = args.Length > 0 ? args[0].ToLower() : "frost";
+                int radius = args.Length > 1 ? int.Parse(args[1]) : 2;
+                int turns = args.Length > 2 ? int.Parse(args[2]) : 5;
+                var at = currentPlayer.GridPosition;
+                switch (kind)
+                {
+                    case "fire": tiles.IgniteArea(at, radius, turns, null); break;
+                    case "poison": tiles.PoisonArea(at, radius, turns, 0, null); break;
+                    case "paralytic": tiles.ParalyticArea(at, radius, turns, null); break;
+                    default: tiles.FrostArea(at, radius, turns, null); kind = "frost"; break;
+                }
+                devConsole.Print($"{kind} 장판: 반경 {radius}, {turns}턴");
+            });
+
+            devConsole.RegisterCommand("cure", "플레이어 상태이상(둔화/빙결/마비/맹독) 해제", _ =>
+            {
+                RequirePlayer();
+                currentPlayer.Combatant.Status.ClearAll();
+                devConsole.Print("상태이상 해제");
+            });
+
             devConsole.RegisterCommand("depth", "현재 층 번호 출력", _ =>
                 devConsole.Print($"현재 층: {currentDepth}/{maxDepth}{(IsBossFloor(currentDepth) ? " (보스층)" : "")}"));
 

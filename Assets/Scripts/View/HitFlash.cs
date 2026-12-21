@@ -29,6 +29,20 @@ namespace DungeonCore
             baseScale = transform.localScale;
         }
 
+        /// <summary>
+        /// 플래시가 끝나고 돌아갈 "평상시" 색. 상태이상 색조(빙결/독) 등이 이 값을 바꾼다.
+        /// 플래시 중이 아니면 즉시 적용, 플래시 중이면 끝날 때 이 색으로 돌아간다.
+        /// </summary>
+        public Color RestColor
+        {
+            get => baseColor;
+            set
+            {
+                baseColor = value;
+                if (running == null && sr != null) sr.color = value;
+            }
+        }
+
         public void Flash()
         {
             if (sr == null) return;

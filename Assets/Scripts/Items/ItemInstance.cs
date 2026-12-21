@@ -109,39 +109,14 @@ namespace DungeonCore
         // ---------------- 대상 아이템 선택 (주문서) ----------------
 
         /// <summary>읽은 뒤 인벤토리에서 대상 아이템을 하나 골라야 하는 소비 아이템인지 (감정/강화 주문서 등).</summary>
-        public bool NeedsItemTarget
-        {
-            get
-            {
-                var c = AsConsumable;
-                if (c == null) return false;
-                return c.effect == ConsumableEffect.Identify || c.effect == ConsumableEffect.Enchant;
-            }
-        }
+        public bool NeedsItemTarget => data is ItemTargetScrollData;
 
         /// <summary>대상 선택 화면에 띄울 안내 문구.</summary>
-        public string TargetPrompt => AsConsumable?.effect switch
-        {
-            ConsumableEffect.Identify => "감정할 아이템을 고르세요",
-            ConsumableEffect.Enchant => "강화할 장비를 고르세요",
-            _ => "대상을 고르세요",
-        };
+        public string TargetPrompt => (data as ItemTargetScrollData)?.TargetPrompt ?? "대상을 고르세요";
 
         /// <summary>candidate를 이 아이템(주문서)의 대상으로 고를 수 있는지. 자기 자신은 제외.</summary>
-        public bool CanTarget(ItemInstance candidate)
-        {
-            if (candidate == null || candidate == this) return false;
-            switch (AsConsumable?.effect)
-            {
-                case ConsumableEffect.Identify:
-                    // 정체를 모르거나, 장비인데 저주 여부를 아직 모르는 것
-                    return !candidate.IsIdentified || (candidate.data.IsEquipment && !candidate.curseKnown);
-                case ConsumableEffect.Enchant:
-                    return candidate.data.IsEquipment;
-                default:
-                    return false;
-            }
-        }
+        public bool CanTarget(ItemInstance candidate) =>
+            candidate != null && candidate != this && data is ItemTargetScrollData scroll && scroll.CanTarget(candidate);
 
         /// <summary>
         /// 아이템 사용의 진입점. 무기/방어구는 장착(소모되지 않음),
@@ -197,137 +172,25 @@ namespace DungeonCore
         }
 
         /// <summary>
-        /// ItemData에 설정된 소비 효과를 실제로 적용. 데이터 주도 방식이라
-        /// 새 효과를 추가할 때 여기 케이스만 늘리고 ConsumableEffect enum에 항목을 추가하면 된다.
+        /// 소비 효과 적용. 효과 내용은 데이터 클래스(HealPotionData, FoodData 등)가 직접 구현한다.
         /// </summary>
         private void ApplyEffect(PlayerController user, ItemInstance target)
         {
-            if (NeedsItemTarget)
-            {
-                ApplyItemTargetEffect(target);
-                return;
-            }
-
-            var consumable = AsConsumable;
-            if (consumable == null)
-            {
+            if (data is ItemTargetScrollData scroll)
+                scroll.ReadOn(this, target);
+            else if (AsConsumable is { } consumable)
+                consumable.Consume(user, this);
+            else
                 Debug.Log("이 아이템은 별다른 효과가 없다");
-                return;
-            }
-
-            var c = user.Combatant;
-            switch (consumable.effect)
-            {
-                case ConsumableEffect.Heal:
-                    int healed = c.Heal(consumable.effectAmount);
-                    Debug.Log($"체력 {healed} 회복 (현재 {c.currentHP}/{c.maxHP})");
-                    break;
-
-                case ConsumableEffect.Strength:
-                    c.AddPermanentAttack(consumable.effectAmount);
-                    Debug.Log($"공격력이 영구적으로 {consumable.effectAmount} 상승 (현재 {c.attack})");
-                    break;
-
-                case ConsumableEffect.Haste:
-                    c.ApplyHaste(consumable.effectAmount, consumable.effectDuration);
-                    Debug.Log($"{consumable.effectDuration}턴 동안 속도 +{consumable.effectAmount}");
-                    break;
-
-                case ConsumableEffect.Fire:
-                    // 마시면 자기 주변에 불 (self-immolation - 위험하지만 원작에도 있는 요소)
-                    if (TileEffectManager.Instance != null)
-                    {
-                        int duration = consumable.effectDuration > 0 ? consumable.effectDuration : 5;
-                        TileEffectManager.Instance.IgniteArea(user.GridPosition, 3, duration, user);
-                        Debug.Log("화염 포션을 마셔 주변이 불길에 휩싸였다!");
-                    }
-                    break;
-
-                case ConsumableEffect.Food:
-                    if (user.Hunger != null)
-                    {
-                        int filled = user.Hunger.Eat(consumable.effectAmount);
-                        Debug.Log($"{DisplayName}을(를) 먹었다 (포만감 +{filled}, {user.Hunger.Satiety}/{user.Hunger.MaxSatiety})");
-                        MessageLog.Post($"{DisplayName}을(를) 먹었다.", MessageLog.Good);
-                    }
-                    break;
-
-                case ConsumableEffect.Purify:
-                {
-                    // 착용 중인 장비도 인벤토리에 들어 있으므로 인벤토리만 훑으면 된다
-                    int purified = 0;
-                    foreach (var item in user.Inventory.Items)
-                    {
-                        if (!item.data.IsEquipment) continue;
-                        if (item.isCursed) { item.isCursed = false; purified++; }
-                        item.curseKnown = true; // 정화했으니 이제 저주가 없다는 걸 안다
-                    }
-
-                    if (purified > 0)
-                        MessageLog.Post($"정화의 빛이 퍼지며 {purified}개 장비의 저주가 풀렸다.", MessageLog.Good);
-                    else
-                        MessageLog.Post("정화의 빛이 퍼졌지만 저주받은 물건은 없었다.");
-                    break;
-                }
-
-                case ConsumableEffect.None:
-                default:
-                    Debug.Log("이 아이템은 별다른 효과가 없다");
-                    break;
-            }
         }
 
-        /// <summary>대상 아이템에 작용하는 주문서 효과. target이 null이거나 부적합하면 헛되이 소모된다.</summary>
-        private void ApplyItemTargetEffect(ItemInstance target)
-        {
-            var consumable = AsConsumable;
-
-            if (target == null || !CanTarget(target))
-            {
-                MessageLog.Post($"{DisplayName}의 마력이 허공으로 흩어졌다.", MessageLog.Bad);
-                return;
-            }
-
-            switch (consumable.effect)
-            {
-                case ConsumableEffect.Identify:
-                {
-                    string before = target.DisplayName;
-                    target.Identify();
-                    target.curseKnown = true;
-                    string curse = target.data.IsEquipment ? (target.isCursed ? " 저주받은 물건이다!" : " 저주는 없다.") : "";
-                    MessageLog.Post($"{before}의 정체는 {target.DisplayName}.{curse}", MessageLog.Highlight);
-                    break;
-                }
-
-                case ConsumableEffect.Enchant:
-                {
-                    int amount = consumable.effectAmount > 0 ? consumable.effectAmount : 1;
-                    target.enhanceLevel += amount;
-                    MessageLog.Post($"{target.DisplayName}이(가) 빛나며 강해졌다.", MessageLog.Good);
-                    break;
-                }
-            }
-        }
-        /// <summary>
-        /// 이 아이템이 target 타일로 던져졌을 때 호출. 지금은 도착 알림만 하고,
-        /// 실제 효과(화염 타일 생성 등)는 다음 단계에서 TileEffectManager와 연결한다.
-        /// </summary>
+        /// <summary>이 아이템이 target 타일로 던져져 깨졌을 때 호출. 효과는 데이터 클래스가 결정.</summary>
         public void OnThrownTo(PlayerController thrower, Vector2Int target)
         {
-            var consumable = AsConsumable;
-            if (consumable != null && consumable.effect == ConsumableEffect.Fire)
-            {
-                if (TileEffectManager.Instance != null)
-                {
-                    int duration = consumable.effectDuration > 0 ? consumable.effectDuration : 5;
-                    TileEffectManager.Instance.IgniteArea(target, 3, duration, thrower);
-                    Debug.Log($"{target}에 화염 포션이 깨지며 불길이 번졌다!");
-                }
-                return;
-            }
-
-            Debug.Log($"{DisplayName}을(를) 던졌지만 깨져도 별 효과가 없다");
+            if (AsConsumable is { } consumable)
+                consumable.OnThrown(thrower, target, this);
+            else
+                Debug.Log($"{DisplayName}을(를) 던졌지만 별 효과가 없다");
         }
     }
 }

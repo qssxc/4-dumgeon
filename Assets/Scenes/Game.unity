@@ -562,6 +562,12 @@ MonoBehaviour:
   - data: {fileID: 11400000, guid: 2a83df4f24eb2504097a5f2fec9b2198, type: 2}
     weight: 1
     minDepth: 0
+  - data: {fileID: 11400000, guid: 0436b44ade894ab497409abbd78376a6, type: 2}
+    weight: 1
+    minDepth: 0
+  - data: {fileID: 11400000, guid: 3a1c616553c140a68fd50e8454ed1f48, type: 2}
+    weight: 1
+    minDepth: 0
   trapCount: 6
   trapDetectionRadius: 2
   itemPickupPrefab: {fileID: 1338294735623707315, guid: b57c4934094066845bf9092ba0481ee8, type: 3}
@@ -575,6 +581,15 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 1f70adb4d8dda714fa33f1d06a3c9cab, type: 2}
   - {fileID: 11400000, guid: 2e8e5acd9d5d41ecb6185c2f231ead9f, type: 2}
   - {fileID: 11400000, guid: 9a31d021086240e6b4b5b9311c40b80a, type: 2}
+  - {fileID: 11400000, guid: 6bc007dea0d44f55966dc0b4b3b192bf, type: 2}
+  - {fileID: 11400000, guid: ccf7f5602bf4448ab37e1120baf095a9, type: 2}
+  - {fileID: 11400000, guid: 6901ed4276fa4a08a250868fd8da0adb, type: 2}
+  - {fileID: 11400000, guid: 664b419af7014c8faee6d0299e152378, type: 2}
+  - {fileID: 11400000, guid: 6e040b2e29864e4099e3a80bcd08a12c, type: 2}
+  - {fileID: 11400000, guid: 8860885d29e44052bc39c1a42bc1abab, type: 2}
+  - {fileID: 11400000, guid: 42ae8666177f4ea8956a1f83a238d965, type: 2}
+  - {fileID: 11400000, guid: 7c40d0123efc4a22a0af4780da7b2412, type: 2}
+  - {fileID: 11400000, guid: f61e33704eca4ac69288ddf4319e3ec3, type: 2}
   itemSpawnChancePerRoom: 0.35
   foodPool:
   - {fileID: 11400000, guid: 2e8e5acd9d5d41ecb6185c2f231ead9f, type: 2}
@@ -586,6 +601,15 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 8a0471c30857e734b8bc791bd09bb48c, type: 2}
   - {fileID: 11400000, guid: 4bfa8a395496e4b40af16cb2f7aa86b9, type: 2}
   - {fileID: 11400000, guid: 1c258eab1a474d4a914b0b114a8a8585, type: 2}
+  - {fileID: 11400000, guid: 65e80c003b5d485c9b4f1b2d6a756e82, type: 2}
+  - {fileID: 11400000, guid: 60f3652d504d4608bb7afdcf7bb02d17, type: 2}
+  - {fileID: 11400000, guid: 880b7943a499453f8995ac3c06aadad4, type: 2}
+  - {fileID: 11400000, guid: d6c6861331e542b9a6ebe05f2ae0da11, type: 2}
+  - {fileID: 11400000, guid: de1a47d6757545ba836d3da3a515a802, type: 2}
+  - {fileID: 11400000, guid: a6fdd7c366c547d2bc72ed668ad14c38, type: 2}
+  - {fileID: 11400000, guid: 3cf97030996c4c6880ac96d8c6fa71b1, type: 2}
+  - {fileID: 11400000, guid: 36117ca388f14ec191bc2aab883e7d92, type: 2}
+  - {fileID: 11400000, guid: 3ad8dad58dcf4502b34f269fc78375e4, type: 2}
   characterClasses:
   - {fileID: 11400000, guid: bc3ce3508c0c0264d94477169fb25f74, type: 2}
   - {fileID: 11400000, guid: 55b4a65e09b0cb14fb149d9778d71347, type: 2}

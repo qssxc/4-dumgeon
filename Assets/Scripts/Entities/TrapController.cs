@@ -82,6 +82,21 @@ namespace DungeonCore
                         TileEffectManager.Instance.IgniteArea(GridPosition, Data.fireRadius, Data.fireDuration, player); // 밟은 사람이 촉발자
                     break;
 
+                case TrapType.Freeze:
+                    Debug.Log($"{Data.trapName} 발동! 냉기가 퍼진다.");
+                    MessageLog.Post($"{Data.trapName} 발동! 냉기가 퍼진다!", MessageLog.Bad);
+                    if (TileEffectManager.Instance != null)
+                        TileEffectManager.Instance.FrostArea(GridPosition, Data.statusRadius, Data.statusDuration, player);
+                    break;
+
+                case TrapType.Poison:
+                    Debug.Log($"{Data.trapName} 발동! 독기가 퍼진다.");
+                    MessageLog.Post($"{Data.trapName} 발동! 독기가 퍼진다!", MessageLog.Bad);
+                    if (TileEffectManager.Instance != null)
+                        TileEffectManager.Instance.PoisonArea(GridPosition, Data.statusRadius,
+                            Data.statusDuration, Data.poisonDamage, player); // 밟은 사람이 촉발자 (주변 몬스터 처치 보상)
+                    break;
+
                 default: // Damage
                     Debug.Log($"{Data.trapName} 발동! 플레이어가 {Data.damage} 피해.");
                     MessageLog.Post($"{Data.trapName} 발동! {Data.damage} 피해!", MessageLog.Bad);

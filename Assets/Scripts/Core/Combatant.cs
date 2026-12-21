@@ -42,6 +42,9 @@ namespace DungeonCore
 
         public bool IsAlive => currentHP > 0;
 
+        /// <summary>빙결/독 등 상태이상. 진행(턴 소모/피해)은 각 액터의 TakeTurn에서 처리.</summary>
+        public readonly StatusEffects Status = new();
+
         public Combatant(string name, int maxHP, int attack, int defense)
         {
             this.displayName = name;

@@ -29,7 +29,7 @@ namespace DungeonCore
         private HealthBar healthBar;
         private HitFlash hitFlash;
 
-        public int Speed => Data.speed;
+        public int Speed => Mathf.RoundToInt(Data.speed * Combatant.Status.SpeedMultiplier); // 둔화 스택만큼 감속
         public float Energy { get; set; }
         public float LastActionTime { get; private set; } = 1f;
         public bool IsAlive => Combatant.IsAlive;
@@ -143,6 +143,12 @@ namespace DungeonCore
 
             hitFlash = GetComponent<HitFlash>();
             if (hitFlash == null) hitFlash = gameObject.AddComponent<HitFlash>();
+            hitFlash.RestColor = data.tint; // Awake 때는 틴트 적용 전이라, 상태이상 색조가 보스 색을 지우지 않게 알려 준다
+
+            // 빙결/독 색조 표시
+            var statusVisual = GetComponent<StatusVisual>();
+            if (statusVisual == null) statusVisual = gameObject.AddComponent<StatusVisual>();
+            statusVisual.Bind(Combatant.Status);
 
             // 머리 위 체력바 (피해를 입었을 때만 표시)
             healthBar = HealthBar.Create(transform, Combatant, yOffset: 0.6f);
@@ -196,8 +202,23 @@ namespace DungeonCore
         public IEnumerator TakeTurn(TurnManager manager)
         {
             LastActionTime = 1f;
-            if (!IsAlive || player == null || !player.Combatant.IsAlive) yield break;
-            yield return StartCoroutine(DecideAndAct());
+            // 빙결/마비: 이번 행동을 건너뛴다. 맹독은 행동 불가여도 돈다.
+            if (!Combatant.Status.ConsumeIncapacitatedTurn())
+            {
+                if (!IsAlive || player == null || !player.Combatant.IsAlive) yield break;
+                yield return StartCoroutine(DecideAndAct());
+            }
+
+            TickVenom();
+            Combatant.Status.TickTimers();
+        }
+
+        /// <summary>맹독 상태면 피해 1회 적용 (자기 행동이 끝날 때마다). 처치 보상은 맹독을 건 쪽에 귀속.</summary>
+        private void TickVenom()
+        {
+            if (!IsAlive) return;
+            int dmg = Combatant.Status.TickVenom(out var source);
+            if (dmg > 0) TakeDamage(dmg, source);
         }
 
         private float MoveTime => 1f / Mathf.Max(0.1f, Data.moveSpeed);
@@ -295,6 +316,7 @@ namespace DungeonCore
         /// <summary>range 안이고 벽에 가리지 않으면 true (체비셰프 거리, 플레이어 FOV와 같은 규칙).</summary>
         private bool CanSeePlayer(int range)
         {
+            if (player.Combatant.Status.IsInvisible) return false; // 투명: 발견도 추적 유지도 못 한다
             int dist = GridUtils.ChebyshevDistance(GridPosition, player.GridPosition);
             if (dist > range) return false;
             return GridUtils.HasLineOfSight(map, GridPosition, player.GridPosition);

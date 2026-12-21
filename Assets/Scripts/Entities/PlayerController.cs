@@ -90,7 +90,8 @@ namespace DungeonCore
         private Vector2Int pendingThrowTarget;   // 던질 목표 타일
 
         // --- ITurnActor ---
-        public int Speed => 100 + (Combatant?.SpeedBonus ?? 0) + (Talents?.SpeedBonus ?? 0);
+        public int Speed => Mathf.RoundToInt((100 + (Combatant?.SpeedBonus ?? 0) + (Talents?.SpeedBonus ?? 0))
+                                             * (Combatant?.Status.SpeedMultiplier ?? 1f)); // 둔화 스택만큼 감속
         public float Energy { get; set; }
         public float LastActionTime => 1f; // 플레이어 행동은 모두 표준 시간 (속도는 Speed/신속으로 조절)
         public bool IsAlive => Combatant.IsAlive;
@@ -186,6 +187,13 @@ namespace DungeonCore
             hitFlash = GetComponent<HitFlash>();
             if (hitFlash == null) hitFlash = gameObject.AddComponent<HitFlash>();
 
+            // 빙결/독 색조 표시 (HitFlash의 평상시 색을 바꾸는 방식)
+            var statusVisual = GetComponent<StatusVisual>();
+            if (statusVisual == null) statusVisual = gameObject.AddComponent<StatusVisual>();
+            statusVisual.Bind(Combatant.Status);
+            Combatant.Status.Expired -= OnStatusExpired; // Init이 다시 불려도 중복 구독 안 되게
+            Combatant.Status.Expired += OnStatusExpired;
+
             throwTargeting = GetComponent<ThrowTargeting>();
             if (throwTargeting == null) throwTargeting = gameObject.AddComponent<ThrowTargeting>();
 
@@ -207,6 +215,15 @@ namespace DungeonCore
 
             // 주문서 대상 선택 중에도 막음 (InventoryScreen이 키보드/클릭을 처리)
             if (InventoryScreen.IsSelecting) return;
+
+            // 얼었거나 마비면 입력을 받지 않고 그대로 턴을 흘려보낸다 (TakeTurn에서 1턴 소모)
+            if (Combatant.Status.IsIncapacitated)
+            {
+                autoPath.Clear();
+                pendingAction = ActionType.None;
+                TurnManager.Instance.RequestProcessTurn();
+                return;
+            }
 
             // 상호작용(계단 등)은 턴을 소모하는 이동/공격과 별개로 취급
             if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
@@ -394,6 +411,7 @@ namespace DungeonCore
             if (isDead || item == null || Inventory == null) return false;
             if (TurnManager.Instance == null || TurnManager.Instance.State != TurnState.WaitingForPlayerInput) return false;
             if (InventoryScreen.IsSelecting) return false;
+            if (Combatant.Status.IsIncapacitated) return false; // 빙결/마비 중에는 인벤토리 화면에서도 쓸 수 없다
 
             // 열쇠는 사용하는 아이템이 아니다 - 그냥 쓰면 효과 없이 사라지므로 막고 방법만 알려 준다
             if (item.data is KeyData)
@@ -507,6 +525,21 @@ namespace DungeonCore
 
         public IEnumerator TakeTurn(TurnManager manager)
         {
+            // 빙결/마비: 결정해 둔 행동이 있어도 실행하지 못하고 1턴을 소모한다
+            var st = Combatant.Status;
+            bool wasFrozen = st.IsFrozen;
+            if (st.ConsumeIncapacitatedTurn())
+            {
+                pendingAction = ActionType.None;
+                pendingThrowItem = null;
+                pendingUseItem = null;
+                pendingUseTarget = null;
+                if (st.IsIncapacitated)
+                    MessageLog.Post(st.IsFrozen ? "몸이 얼어붙어 움직일 수 없다!" : "몸이 마비되어 움직일 수 없다!", MessageLog.Bad);
+                else
+                    MessageLog.Post(wasFrozen ? "얼음이 녹아 다시 움직일 수 있다." : "마비가 풀려 다시 움직일 수 있다.", MessageLog.Good);
+            }
+
             switch (pendingAction)
             {
                 case ActionType.Move:
@@ -517,10 +550,12 @@ namespace DungeonCore
                     yield return StartCoroutine(AnimateMoveTo(pendingTarget));
                     TryPickupGoldAt(GridPosition);
                     TryPickupItemAt(GridPosition);
-                    TrapController.FindAt(GridPosition)?.OnSteppedOn(this); // 밟은 즉시 함정 발동
+                    if (!st.IsLevitating) // 부양 중엔 함정을 밟지 않는다 (착지할 때 발동)
+                        TrapController.FindAt(GridPosition)?.OnSteppedOn(this); // 밟은 즉시 함정 발동
                     break;
 
                 case ActionType.Attack:
+                    BreakInvisibility();
                     // 대상 쪽으로 살짝 돌진(bump) - 타격감
                     yield return StartCoroutine(BumpToward(pendingMoveDir));
 
@@ -556,6 +591,7 @@ namespace DungeonCore
                     break;
 
                 case ActionType.Throw:
+                    BreakInvisibility();
                     ExecuteThrow(pendingThrowItem, pendingThrowTarget);
                     pendingThrowItem = null;
                     break;
@@ -585,6 +621,8 @@ namespace DungeonCore
             pendingAction = ActionType.None;
             Combatant.OnTurnPassed(); // 신속 등 임시 버프 카운트다운
             Hunger?.Tick();           // 행동 1회 = 포만감 감소 (굶주리면 피해)
+            TickVenom();              // 행동 1회 = 맹독 피해 1회
+            Combatant.Status.TickTimers(); // 가스 면역 등 시간제 효과 카운트다운
             yield return null;
         }
 
@@ -754,12 +792,56 @@ namespace DungeonCore
             DamageKind.Trap => "함정",
             DamageKind.Poison => "독",
             DamageKind.Ability => "특수 능력",
+            DamageKind.Venom => "맹독",
             _ => "기타",
         };
 
         private void OnDestroy()
         {
             DamageEvents.Killed -= HandleKill; // 정적 이벤트라 씬 재시작 시 남지 않도록 해제
+            if (Combatant != null) Combatant.Status.Expired -= OnStatusExpired;
+        }
+
+        /// <summary>공격/투척하면 투명이 풀린다.</summary>
+        private void BreakInvisibility()
+        {
+            if (Combatant.Status.BreakInvisibility())
+                MessageLog.Post("공격하는 순간 모습이 드러났다!", MessageLog.Bad);
+        }
+
+        /// <summary>시간제 효과가 끝났을 때 알림. 부양이 끝나면 그 자리 함정을 밟는다.</summary>
+        private void OnStatusExpired(StatusEffects.TimedEffect effect)
+        {
+            switch (effect)
+            {
+                case StatusEffects.TimedEffect.GasImmune:
+                    MessageLog.Post("정화의 기운이 사라졌다.");
+                    break;
+                case StatusEffects.TimedEffect.MindVision:
+                    MessageLog.Post("정신감응이 끝났다.");
+                    break;
+                case StatusEffects.TimedEffect.Invisible:
+                    MessageLog.Post("다시 모습이 드러났다.");
+                    break;
+                case StatusEffects.TimedEffect.Levitating:
+                    MessageLog.Post("땅에 내려앉았다.");
+                    if (IsAlive) TrapController.FindAt(GridPosition)?.OnSteppedOn(this);
+                    break;
+            }
+        }
+
+        /// <summary>맹독 상태면 피해 1회 적용 (자기 행동이 끝날 때마다).</summary>
+        private void TickVenom()
+        {
+            if (!IsAlive) return;
+            var status = Combatant.Status;
+            int dmg = status.TickVenom(out var source);
+            if (dmg <= 0) return;
+
+            MessageLog.Post($"맹독이 퍼진다! {dmg} 피해", MessageLog.Bad);
+            TakeDamage(dmg, source);
+            if (IsAlive && !status.IsVenomed)
+                MessageLog.Post("맹독이 모두 빠졌다.", MessageLog.Good);
         }
 
         public void TakeDamage(int amount) => TakeDamage(amount, DamageSource.Unknown);
