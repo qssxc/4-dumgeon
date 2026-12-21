@@ -11,6 +11,9 @@ namespace DungeonCore
     {
         public TreasureRoom(RectInt bounds) : base(bounds) { }
 
+        public override RoomCategory Category => RoomCategory.Special;
+        public override bool GuaranteesItem => true;
+
         public override void Paint(DungeonCanvas canvas)
         {
             for (int x = Bounds.xMin; x < Bounds.xMax; x++)

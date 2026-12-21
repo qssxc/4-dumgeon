@@ -347,10 +347,10 @@ namespace DungeonCore
 
             SetupFog(dungeon.Map, renderer);
 
-            int treasureCount = dungeon.Rooms.FindAll(r => r is TreasureRoom).Count;
-            int standardCount = dungeon.Rooms.FindAll(r => r is StandardRoom).Count;
+            var specials = dungeon.Rooms.Where(r => r.Category == RoomCategory.Special).Select(r => r.GetType().Name).ToList();
+            int standardCount = dungeon.Rooms.Count(r => r.Category == RoomCategory.Standard);
             Debug.Log($"던전 생성 완료 ({currentDepth}층, 판 seed {runSeed}, 층 seed {dungeon.Seed}). 방 {dungeon.Rooms.Count}개 " +
-                      $"(입구 1, 출구 1, 보물방 {treasureCount}, 일반 {standardCount}), " +
+                      $"(입구 1, 출구 1, 특수방 {specials.Count}{(specials.Count > 0 ? $"[{string.Join(", ", specials)}]" : "")}, 일반 {standardCount}), " +
                       $"몬스터 {monsterCount}마리. WASD로 이동/공격, 계단에서 E로 다음 층.");
 
             MessageLog.Post($"지하 {currentDepth}층 진입", MessageLog.Highlight);

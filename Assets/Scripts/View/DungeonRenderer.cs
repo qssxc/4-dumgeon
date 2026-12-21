@@ -27,7 +27,7 @@ namespace DungeonCore
         [Header("디버그: 방 타입별 색 구분 (생성 검증용)")]
         [SerializeField] private Color entranceColor = new Color(0.3f, 0.9f, 0.3f);
         [SerializeField] private Color exitColor = new Color(0.9f, 0.3f, 0.3f);
-        [SerializeField] private Color treasureColor = new Color(0.95f, 0.85f, 0.2f);
+        [SerializeField] private Color specialColor = new Color(0.95f, 0.85f, 0.2f); // 보물방 등 특수방
         [SerializeField] private Color tunnelColor = new Color(0.4f, 0.4f, 0.48f); // 통로 - 일반 방보다 살짝 어둡게
         [SerializeField] private Color doorColor = new Color(0.5f, 0.32f, 0.15f); // 나무문 느낌의 갈색
         [SerializeField] private Color stairsColor = new Color(0.15f, 0.2f, 0.5f); // 계단 - 짙은 남색으로 눈에 띄게
@@ -97,14 +97,14 @@ namespace DungeonCore
             }
         }
 
-        private Color GetRoomDebugColor(Room room)
+        private Color GetRoomDebugColor(Room room) => room.Category switch
         {
-            if (room is EntranceRoom) return entranceColor;
-            if (room is ExitRoom) return exitColor;
-            if (room is TreasureRoom) return treasureColor;
-            if (room is TunnelRoom) return tunnelColor;
-            return floorColor;
-        }
+            RoomCategory.Entrance => entranceColor,
+            RoomCategory.Exit => exitColor,
+            RoomCategory.Special => specialColor,
+            RoomCategory.Tunnel => tunnelColor,
+            _ => floorColor,
+        };
 
         private void CreateTileQuad(Vector2Int gridPos, Sprite sprite, Color color, int sortingOrder, string name)
         {

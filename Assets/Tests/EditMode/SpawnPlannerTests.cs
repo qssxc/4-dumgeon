@@ -167,7 +167,7 @@ namespace DungeonCore.Tests
             Assert.IsEmpty(plan.Monsters);
             Assert.IsEmpty(plan.Food);
             Assert.IsEmpty(plan.Traps);
-            Assert.AreEqual(d.Rooms.Count(r => r is TreasureRoom), plan.Items.Count, "확률 0이면 보물방 확정분만");
+            Assert.AreEqual(d.Rooms.Count(r => r.GuaranteesItem), plan.Items.Count, "확률 0이면 확정(GuaranteesItem) 방만");
         }
 
         [Test]
