@@ -35,6 +35,9 @@ namespace DungeonCore
         private readonly List<ITurnActor> actors = new();
         public TurnState State { get; private set; } = TurnState.WaitingForPlayerInput;
 
+        /// <summary>게임 시작 후 경과한 턴 수. 플레이어(입력 액터)가 행동할 때마다 1씩 증가.</summary>
+        public int TurnCount { get; private set; }
+
         private void Awake()
         {
             Instance = this;
@@ -102,6 +105,7 @@ namespace DungeonCore
                         // (남은 에너지는 그대로 보존 → 다음 처리에서 이어서 진행)
                         if (inputActorActed) { stop = true; break; }
                         inputActorActed = true;
+                        TurnCount++;
                     }
 
                     actor.Energy -= ActionCost;
