@@ -144,6 +144,57 @@ namespace DungeonCore.Tests
         // ───────────── 전체 파이프라인 ─────────────
 
         [Test]
+        public void Keys_OnePerLockedDoor_ReachableWithoutPassingAnyLockedDoor()
+        {
+            var settings = new GenerationSettings { extraLoopChance = 1f };
+            // 잠긴 방 두 종류 → 한 층에 잠긴 문이 2개까지
+            var generator = new DungeonGenerator(new SpecialRoomType[]
+            {
+                new ShrineRoomType(locked: true), new ShrineRoomType(locked: true),
+            });
+            var rules = new SpawnRules
+            {
+                MonsterCount = 20, TrapCount = 10, FoodCount = 2, ItemChancePerRoom = 0.5f, EntranceSafeRadius = 4,
+            };
+
+            int withTwo = 0;
+            for (int seed = 0; seed < 50; seed++)
+            {
+                var d = generator.Generate(settings, seed, depth: 1);
+                var plan = SpawnPlanner.Plan(d, rules, new DungeonRandom(seed));
+                if (d.LockedDoors.Count == 2) withTwo++;
+
+                Assert.AreEqual(d.LockedDoors.Count, plan.Keys.Count, $"seed {seed}: 열쇠 개수");
+                Assert.AreEqual(plan.Keys.Count, plan.Keys.Distinct().Count(), $"seed {seed}: 열쇠 겹침");
+
+                // 함정까지 피해서, 잠긴 문을 하나도 열지 않고 모든 열쇠에 닿는다
+                var reached = MapAnalysis.Reachable(d.Map, d.Entrance.Center, new HashSet<Vector2Int>(plan.Traps));
+                var others = new HashSet<Vector2Int>(plan.Items.Concat(plan.Food).Concat(plan.Traps));
+                foreach (var key in plan.Keys)
+                {
+                    Assert.IsTrue(reached.Contains(key), $"seed {seed}: 열쇠 {key}에 못 감");
+                    Assert.IsFalse(d.LockedDoors.Any(l => l.Guards.Bounds.Contains(key)), $"seed {seed}: 잠긴 방 안의 열쇠");
+                    Assert.AreNotEqual(d.Entrance.Center, key, $"seed {seed}");
+                    Assert.AreNotEqual(d.Exit.StairsPosition, key, $"seed {seed}");
+                    Assert.IsFalse(others.Contains(key), $"seed {seed}: 열쇠가 다른 스폰과 겹침 {key}");
+                    Assert.IsFalse(d.Doors.Any(x => x.Position == key), $"seed {seed}: 문 위의 열쇠");
+                }
+            }
+            Assert.Greater(withTwo, 10, $"잠긴 문 2개인 층이 너무 적음: {withTwo}");
+        }
+
+        [Test]
+        public void Keys_DoNotChangeOtherSpawns_WhenNothingIsLocked()
+        {
+            // 잠긴 문이 없으면 열쇠 단계는 난수를 쓰지 않는다 → 같은 seed면 다른 스폰도 그대로
+            var d = new DungeonGenerator().Generate(new GenerationSettings(), 7, depth: 1);
+            Assert.IsEmpty(d.LockedDoors);
+            var rules = new SpawnRules { MonsterCount = 10, TrapCount = 5, FoodCount = 1, ItemChancePerRoom = 0.5f, EntranceSafeRadius = 4 };
+            var plan = SpawnPlanner.Plan(d, rules, new DungeonRandom(1));
+            Assert.IsEmpty(plan.Keys);
+        }
+
+        [Test]
         public void LockedSpecial_GetsOneLockedDoor_AndOnlyItIsCutOff()
         {
             var settings = new GenerationSettings { extraLoopChance = 1f }; // 붙일 수 있는 루프는 전부 붙임

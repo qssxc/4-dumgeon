@@ -21,6 +21,7 @@ namespace DungeonCore
         public readonly List<Vector2Int> Items = new();
         public readonly List<Vector2Int> Food = new();
         public readonly List<Vector2Int> Traps = new();
+        public readonly List<Vector2Int> Keys = new(); // 잠긴 문 하나당 열쇠 하나
     }
 
     /// <summary>
@@ -29,7 +30,10 @@ namespace DungeonCore
     ///   1. 몬스터: Room.AllowsMonsters인 방(또는 문 칸), 시작 지점에서 EntranceSafeRadius 초과, 계단 제외
     ///   2. 아이템: 방마다 확률(Room.GuaranteesItem이면 확정)로 방이 정한 위치 (입구·통로 방은 위치를 안 줌)
     ///   3. 음식: 시작 지점·계단·아이템 칸 제외 아무 곳 (입구 방 허용)
-    ///   4. 함정: Room.AllowsTraps인 방, 반경·계단·문·다른 스폰 칸 제외 + 길목 제외.
+    ///   4. 열쇠: 잠긴 문마다 하나. 입구에서 (잠긴 문을 지나지 않고) 걸어서 닿는 칸 중
+    ///      시작 지점·계단·문·아이템·음식 칸 제외, 가능하면 시작 지점 근처(EntranceSafeRadius)도 제외.
+    ///      잠긴 문이 없으면 난수를 쓰지 않으므로 다른 스폰 결과에 영향이 없다.
+    ///   5. 함정: Room.AllowsTraps인 방, 반경·계단·문·다른 스폰 칸 제외 + 길목 제외.
     ///      함정을 하나 놓을 때마다 그 칸을 피할 칸으로 보고 길목을 다시 계산하므로,
     ///      함정을 전부 피해서도 맵 전체를 돌아다닐 수 있다.
     /// </summary>
@@ -78,9 +82,24 @@ namespace DungeonCore
             rng.Shuffle(foodCandidates);
             plan.Food.AddRange(foodCandidates.Take(Mathf.Max(0, rules.FoodCount)));
 
-            // 4) 함정
-            var occupied = new HashSet<Vector2Int>(plan.Monsters.Concat(plan.Items).Concat(plan.Food));
             var doors = new HashSet<Vector2Int>(dungeon.Doors.Select(d => d.Position));
+
+            // 4) 열쇠
+            if (dungeon.LockedDoors.Count > 0)
+            {
+                var reachable = MapAnalysis.Reachable(map, start); // 잠긴 문은 막힌 칸이라 그 안쪽은 빠진다
+                var taken = new HashSet<Vector2Int>(plan.Items.Concat(plan.Food));
+                var keyCandidates = allTiles
+                    .Where(t => reachable.Contains(t) && t != start && t != stairs && !doors.Contains(t) && !taken.Contains(t))
+                    .ToList();
+                var awayFromStart = keyCandidates.Where(t => !NearStart(t)).ToList();
+                if (awayFromStart.Count >= dungeon.LockedDoors.Count) keyCandidates = awayFromStart;
+                rng.Shuffle(keyCandidates);
+                plan.Keys.AddRange(keyCandidates.Take(dungeon.LockedDoors.Count));
+            }
+
+            // 5) 함정
+            var occupied = new HashSet<Vector2Int>(plan.Monsters.Concat(plan.Items).Concat(plan.Food).Concat(plan.Keys));
             var trapCandidates = allTiles
                 .Where(t => TrapsAllowed(t) && !NearStart(t) && t != stairs && !occupied.Contains(t) && !doors.Contains(t))
                 .ToList();

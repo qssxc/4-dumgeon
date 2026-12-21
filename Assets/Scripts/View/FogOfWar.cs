@@ -105,6 +105,11 @@ namespace DungeonCore
             foreach (var it in ItemPickup.All)
                 if (it != null) it.SetSeen(visibleNow.Contains(it.GridPosition));
 
+            // 잠긴 문도 지형처럼 취급: 한 번 보면 기억에 남는다.
+            foreach (var d in LockedDoorController.All)
+                if (d != null)
+                    d.ApplyVisibility(visibleNow.Contains(d.GridPosition), explored.Contains(d.GridPosition), ExploredDim);
+
             // 함정은 지형처럼 취급: 탐지/발동된 함정은 기억(explored)에도 남는다.
             foreach (var t in TrapController.All)
                 if (t != null)

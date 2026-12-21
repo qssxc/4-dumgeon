@@ -61,7 +61,7 @@ namespace DungeonCore
         private DungeonMap map;
 
         // 대기 중인 액션 (입력 시점에 결정, TakeTurn에서 실행)
-        private enum ActionType { None, Move, Attack, UseItem, Throw }
+        private enum ActionType { None, Move, Attack, UseItem, Throw, Unlock }
         private ActionType pendingAction = ActionType.None;
         private Vector2Int pendingTarget;
         private Vector2Int pendingMoveDir;  // 이동/공격 방향 (좌우 플립용)
@@ -341,6 +341,13 @@ namespace DungeonCore
             if (Inventory == null) return;
             if (slotIndex < 0 || slotIndex >= Inventory.Items.Count) return; // 빈 슬롯이면 아무 일도 안 일어남
 
+            // 열쇠는 사용하는 아이템이 아니다 - 그냥 쓰면 효과 없이 사라지므로 막고 방법만 알려 준다
+            if (Inventory.Items[slotIndex].data is KeyData)
+            {
+                MessageLog.Post("잠긴 문에 다가가 부딪히면 열쇠로 연다.");
+                return;
+            }
+
             pendingAction = ActionType.UseItem;
             pendingItemIndex = slotIndex;
             TurnManager.Instance.RequestProcessTurn();
@@ -384,6 +391,22 @@ namespace DungeonCore
                 pendingTarget = target;
                 pendingMoveDir = dir;
                 UpdateFacing(dir); // 공격은 방향을 즉시 반영 (애니메이션 전에)
+                TurnManager.Instance.RequestProcessTurn();
+                return;
+            }
+
+            // 잠긴 문: 열쇠가 있으면 한 턴 써서 열고, 없으면 알려만 준다 (턴 소모 없음)
+            if (LockedDoorController.FindAt(target) != null)
+            {
+                if (FindKey() == null)
+                {
+                    MessageLog.Post("문이 잠겨 있다. 열쇠가 필요하다.", MessageLog.Bad);
+                    return;
+                }
+                pendingAction = ActionType.Unlock;
+                pendingTarget = target;
+                pendingMoveDir = dir;
+                UpdateFacing(dir);
                 TurnManager.Instance.RequestProcessTurn();
                 return;
             }
@@ -445,6 +468,19 @@ namespace DungeonCore
                     pendingThrowItem = null;
                     break;
 
+                case ActionType.Unlock:
+                    yield return StartCoroutine(BumpToward(pendingMoveDir));
+                    var door = LockedDoorController.FindAt(pendingTarget);
+                    var key = FindKey();
+                    if (door != null && key != null)
+                    {
+                        string keyName = key.DisplayName;
+                        Inventory.Remove(key, 1);
+                        door.Unlock();
+                        MessageLog.Post($"{keyName}로 잠긴 문을 열었다.", MessageLog.Good);
+                    }
+                    break;
+
                 case ActionType.UseItem:
                     if (pendingItemIndex >= 0 && pendingItemIndex < Inventory.Items.Count)
                     {
@@ -499,6 +535,15 @@ namespace DungeonCore
             t = 0f;
             while (t < half) { t += Time.deltaTime; transform.position = Vector3.Lerp(peak, start, t / half); yield return null; }
             transform.position = start;
+        }
+
+        /// <summary>인벤토리의 열쇠 (없으면 null).</summary>
+        private ItemInstance FindKey()
+        {
+            if (Inventory == null) return null;
+            foreach (var item in Inventory.Items)
+                if (item.data is KeyData) return item;
+            return null;
         }
 
         private void TryPickupItemAt(Vector2Int pos)

@@ -534,6 +534,8 @@ MonoBehaviour:
   foodPool:
   - {fileID: 11400000, guid: 2e8e5acd9d5d41ecb6185c2f231ead9f, type: 2}
   foodPerFloor: 1
+  keyItem: {fileID: 11400000, guid: 51811413e8cf4f6fb5c6a4606c7995b4, type: 2}
+  lockedDoorColor: {r: 0.85, g: 0.6, b: 0.15, a: 1}
   appearances:
   - {fileID: 11400000, guid: 32cac69c0e610a84ea5839d1a68b8a63, type: 2}
   - {fileID: 11400000, guid: 8a0471c30857e734b8bc791bd09bb48c, type: 2}

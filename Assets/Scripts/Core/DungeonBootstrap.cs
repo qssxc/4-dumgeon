@@ -69,6 +69,9 @@ namespace DungeonCore
         [Tooltip("층마다 확정으로 놓이는 음식 후보. 굶어 죽지 않도록 최소 공급량을 보장.")]
         [SerializeField] private System.Collections.Generic.List<ItemData> foodPool = new();
         [SerializeField] private int foodPerFloor = 1;
+        [Tooltip("잠긴 문마다 하나씩 놓이는 열쇠. 비우면 기본 열쇠(철 열쇠)를 코드로 만들어 쓴다.")]
+        [SerializeField] private KeyData keyItem;
+        [SerializeField] private Color lockedDoorColor = new Color(0.85f, 0.6f, 0.15f); // 일반 문(갈색)보다 밝은 놋쇠색
         [SerializeField] private System.Collections.Generic.List<AppearanceData> appearances = new();
 
         [Header("캐릭터 선택 (시연용)")]
@@ -104,6 +107,7 @@ namespace DungeonCore
             // 새 게임 시작 시 한 번만 초기화 - 층 전환마다 다시 부르면 감정 상태가 리셋되므로
             // GenerateLevel()이 아니라 여기(최초 1회만 실행되는 Start)에 둔다.
             IdentifyManager.CreateNew(itemPool, appearances);
+            if (keyItem == null) keyItem = KeyData.CreateDefault();
 
             runSeed = fixedRunSeed != 0 ? fixedRunSeed : new System.Random().Next(1, int.MaxValue);
 
@@ -300,11 +304,16 @@ namespace DungeonCore
             MonsterController.DestroyAll();
             ItemPickup.DestroyAll();
             TrapController.DestroyAll();
+            LockedDoorController.DestroyAll();
 
             var rendererGO = new GameObject("DungeonRenderer");
             var renderer = rendererGO.AddComponent<DungeonRenderer>();
             renderer.Render(dungeon);
             currentRendererGO = rendererGO;
+
+            // 잠긴 문은 일반 문과 별개 오브젝트로 그 위에 겹쳐 놓는다 (렌더러와 함께 정리되도록 자식으로)
+            foreach (var lockedDoor in dungeon.LockedDoors)
+                LockedDoorController.Create(lockedDoor, dungeon.Map, lockedDoorColor, rendererGO.transform);
 
             Vector2Int playerStart = dungeon.Entrance.Center;
 
@@ -342,6 +351,7 @@ namespace DungeonCore
             SpawnMonsters(plan, dungeon.Map, spawnRng);
             SpawnItems(plan, spawnRng);
             SpawnFood(plan, spawnRng);
+            SpawnKeys(plan);
             SpawnTraps(plan, spawnRng);
             SetupCamera(currentPlayer.transform);
 
@@ -351,7 +361,7 @@ namespace DungeonCore
             int standardCount = dungeon.Rooms.Count(r => r.Category == RoomCategory.Standard);
             Debug.Log($"던전 생성 완료 ({currentDepth}층, 판 seed {runSeed}, 층 seed {dungeon.Seed}). 방 {dungeon.Rooms.Count}개 " +
                       $"(입구 1, 출구 1, 특수방 {specials.Count}{(specials.Count > 0 ? $"[{string.Join(", ", specials)}]" : "")}, 일반 {standardCount}), " +
-                      $"몬스터 {monsterCount}마리. WASD로 이동/공격, 계단에서 E로 다음 층.");
+                      $"잠긴 문 {dungeon.LockedDoors.Count}개, 몬스터 {monsterCount}마리. WASD로 이동/공격, 계단에서 E로 다음 층.");
 
             MessageLog.Post($"지하 {currentDepth}층 진입", MessageLog.Highlight);
         }
@@ -419,6 +429,11 @@ namespace DungeonCore
         {
             if (currentPlayer.GridPosition != currentStairsPos) return;
 
+            // 열쇠는 그 층 전용 - 내려가면 남은 열쇠는 버린다
+            int leftoverKeys = currentPlayer.Inventory.RemoveAll(i => i.data is KeyData);
+            if (leftoverKeys > 0)
+                MessageLog.Post($"이 층의 열쇠 {leftoverKeys}개는 아래층에서 쓸모가 없어 두고 왔다.");
+
             currentDepth++;
             Debug.Log($"계단을 타고 {currentDepth}층으로 이동합니다.");
             GenerateLevel();
@@ -472,6 +487,19 @@ namespace DungeonCore
                 var itemData = itemPool[rng.Range(0, itemPool.Count)];
                 Instantiate(itemPickupPrefab).Init(ItemInstance.Create(itemData, 1), pos);
             }
+        }
+
+        /// <summary>잠긴 문마다 열쇠 하나 (위치는 SpawnPlanner가 잠긴 문을 지나지 않고 닿는 곳으로 정함).</summary>
+        private void SpawnKeys(SpawnPlan plan)
+        {
+            if (plan.Keys.Count == 0) return;
+            if (itemPickupPrefab == null)
+            {
+                Debug.LogWarning("itemPickupPrefab이 없어 열쇠를 놓지 못함 - 잠긴 문을 열 수 없다.");
+                return;
+            }
+            foreach (var pos in plan.Keys)
+                Instantiate(itemPickupPrefab).Init(ItemInstance.Create(keyItem, 1), pos);
         }
 
         /// <summary>층마다 확정으로 놓는 음식 (굶어 죽지 않도록 최소 공급량 보장).</summary>
