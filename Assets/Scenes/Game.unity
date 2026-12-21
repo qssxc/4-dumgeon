@@ -544,6 +544,14 @@ MonoBehaviour:
     minDepth: 6
     maxDepth: 0
   monsterCount: 6
+  maxDepth: 20
+  bossFloorInterval: 5
+  bosses:
+  - {fileID: 11400000, guid: 992c181444b04e669acea9e0b82df7bf, type: 2}
+  - {fileID: 11400000, guid: 6a0e1c42ba7046589d8de6bd1197cf2f, type: 2}
+  - {fileID: 11400000, guid: 086acb0a5b344ecba55a23d8727236b5, type: 2}
+  - {fileID: 11400000, guid: 6a1430db5fe747f182d703d6f66e43b1, type: 2}
+  bossFloorMonsterRatio: 0.5
   entranceSafeRadius: 4
   visionRadius: 7
   trapPrefab: {fileID: -198855792761485620, guid: a6e28893099ae1744b805ab284e11c0e, type: 3}

@@ -49,6 +49,8 @@ namespace DungeonCore
             else if (spriteRenderer.sprite == null)
                 spriteRenderer.sprite = SpriteUtils.CreateSolidSprite(fallbackColor);
             spriteRenderer.sortingOrder = 4; // 바닥/벽보다 위, 플레이어보다는 아래
+            spriteRenderer.color = data.tint;
+            transform.localScale = Vector3.one * Mathf.Max(0.1f, data.spriteScale);
 
             spriteAnimator = GetComponent<SpriteAnimator>(); // 없으면 null - 애니메이션 없이 동작
             if (spriteAnimator != null)
