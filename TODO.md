@@ -1,7 +1,24 @@
 # TODO
 
-> 기준: `622baee 포만감 시스템 추가` 시점 코드/에셋 조사 결과.
+> 기준: `main` = `622baee 포만감 시스템 추가` 시점 코드/에셋 조사 결과. (2026-12-21 갱신)
 > 🎨 = 디자인(아트/UI/기획 데이터) 작업 필요, 🛠 = 코드 작업 필요.
+> 🔀 = main에 아직 병합되지 않은 작업 브랜치에서 진행 중 (아래 0번 참고).
+
+---
+
+## 0. 🔀 병합 대기 중인 작업 브랜치
+
+main에는 아직 없음. 병합되면 아래 항목들의 상태가 바뀜.
+
+| 브랜치 | 내용 | 관련 TODO |
+|---|---|---|
+| `claude/pixel-dungeon-monster-analysis-9ef70d` | 명중/회피·치명타·기습 전투 공식, 수면/배회/추적 AI, 이동/공격 속도 분리, 몬스터 특수 능력(MonsterAbility) 기반 | 5번 치명타/회피 |
+| `claude/open-beta1-20-floor-structure-6ee671` | 20층 구조, 5층마다 보스 4종, 보스 생존 중 계단 잠금, 클리어 화면 | 5번 층 수/보스/엔딩 |
+| `claude/order-system-setup-0787cc` | 주문서 시스템(감정/강화/정화), 인벤토리 대상 선택 모드 | 5번 스크롤 |
+| `claude/monster-types-balance-baccaa` | 2개월 뱃지 몬스터 4종 추가, 층별 스폰 범위 | 2번 몬스터 |
+| `claude/escape-range-separation-8db60d` | Flee 행동 분리, 원거리 몬스터는 붙어도 원거리 공격 | — |
+
+- [ ] 🛠 위 브랜치 병합 순서 정리 (`MonsterController.cs`, `MonsterData.cs`, `DungeonBootstrap.cs`, `Game.unity`를 여러 브랜치가 같이 고쳐 충돌 예상)
 
 ---
 
@@ -43,6 +60,8 @@
 - [ ] 포션 3종(Heal/Strength/Fire)이 모두 같은 아이콘 참조 — 미감정 외형(appearance)과 별개로 감정 후 아이콘 필요한지 기획 결정
 - [ ] 포션 외형(appearance) 색: Dark_Red / Sky / Yellow **3종뿐** → 포션 종류 늘리면 부족. 최소 6~8색 준비
 - [ ] 아이템 타입 중 **Scroll / Wand / Misc**은 데이터 에셋 자체가 없음 (아이콘 + 외형 이름 풀 포함)
+  - 🔀 주문서: 정화 주문서 에셋 + 외형 `Rune` 1종 추가됨 — 둘 다 `icon` 비어 있음
+  - [ ] 🎨 주문서 아이콘 + 외형(룬 문양 등) 여러 종 — 감정/강화 주문서는 효과만 있고 에셋 없음
 
 ### 몬스터 (`Data/monster/*.asset`)
 | 몬스터 | sprite | idle | walk | attack |
@@ -55,6 +74,9 @@
 - [ ] Leuttang, Sigyang 공격 애니메이션 1프레임 → 보강
 - [ ] 피격/사망 연출 (지금은 HitFlash 붉은 틴트만)
 - [ ] 몬스터 종류 추가 시 층별 등장 테이블 기획
+  - 🔀 층별 스폰 범위는 기획·구현됨. 2개월 뱃지 4종(`*_2M`)은 **1개월 스프라이트를 그대로 재사용** → 🎨 구분되는 외형(색 변형이라도) 필요
+- [ ] 🔀 보스 4종(Big Yeoneo/Leuttang/Sigyang/ManeulDan)이 **일반 몬스터 스프라이트를 1.6배 확대 + 색 틴트**한 임시 상태 → 🎨 보스 전용 스프라이트·애니메이션
+- [ ] 🔀 몬스터 상태 표시: 수면(Zzz)/추적 발견(!)/경계/도주 아이콘 — AI 상태 머신이 생기면서 플레이어가 상태를 알 수 있어야 기습 플레이가 성립
 
 ### 플레이어 캐릭터 (`Data/playerdata/*.asset`)
 - [ ] 4종 모두 `idleFrames` 비어 있음 (walk/attack은 있음)
@@ -80,13 +102,16 @@
 - [ ] 캐릭터 선택 (`UI/CharacterSelectUI.cs`) — 초상화 카드, 설명/스탯/특성 미리보기
 - [ ] 일시정지 (`UI/PauseMenu.cs`)
 - [ ] 게임 오버 (`UI/GameOverUI.cs`) — 사망 원인, 도달 층, 처치 수 등 결과 요약
+  - 🔀 20층 클리어 화면이 같은 OnGUI 화면을 재사용 → 클리어 전용 디자인 필요
 - [ ] 머리 위 HP 바 (`Entities/HealthBar.cs`)
 - [ ] (개발용) DevConsole은 유지 — 디자인 대상 아님
 
 이미 uGUI인 화면도 색 상수만 박혀 있는 상태:
 - [ ] 인벤토리 (`UI/InventoryScreen.cs`, `UI/SlotView.cs`) — 슬롯 프레임, 선택/장착 표시, 아이템 툴팁
+  - 🔀 주문서 대상 선택 모드 추가됨 → 선택 가능/불가 슬롯 구분, 안내 문구 디자인
 - [ ] 특성 화면 (`UI/TalentScreen.cs`) — 특성 아이콘, 레벨 핍, 투자 버튼
 - [ ] HUD (`UI/PlayerHUD.cs`) — 바 프레임, 층 표시, 포만감 상태(배부름/배고픔/굶주림) 아이콘
+  - [ ] 🔀 보스 HP 바(화면 상단), 보스층 진입 연출, 계단 잠김 표시
 - [ ] 메시지 로그 (`Core/MessageLog.cs`) — 배경 패널, 색 규칙(Good/Bad/Highlight) 정리
 - [ ] 던지기 조준 (`Core/ThrowTargeting.cs`) — 커서/사거리/경로 표시
 - [ ] 🛠 공통 UI 테마(색 팔레트, 폰트 크기, 패널 스프라이트)를 한 곳(ScriptableObject 등)으로 모으기 — 지금 각 스크립트에 `new Color(...)` 하드코딩
@@ -98,6 +123,7 @@
 - [ ] 레벨업 / 특성 포인트 획득 연출
 - [ ] 층 이동 전환 연출 (페이드 등)
 - [ ] 데미지 숫자 팝업 여부 기획
+- [ ] 🔀 빗나감(MISS)/치명타/기습 연출 — 지금은 메시지 로그에만 표시
 - [ ] 화면 흔들림/피격 플래시 등 타격감
 
 ---
@@ -110,5 +136,8 @@
 - [ ] 저주/강화 아이템 표현 (ItemInstance에 상태는 있음 → 아이콘 테두리/색 등 UI 표시 방식)
 - [ ] 화염 확산 규칙 (`TileEffectManager.cs:11` — 현재 확산 없음)
 - [ ] 독 등 상태이상 (DamageEvents에 확장 자리 있음)
-- [ ] 치명타/회피 (`CombatResolver.cs:20`)
-- [ ] 층 수, 보스, 엔딩 조건
+- [x] 🔀 치명타/회피 (`CombatResolver.cs:20`) — `pixel-dungeon-monster-analysis` 브랜치
+- [x] 🔀 층 수, 보스, 엔딩 조건 — `open-beta1-20-floor-structure` 브랜치 (20층, 5층마다 보스)
+- [ ] 🔀 보스별 고유 패턴 — 지금 보스는 수치만 큰 일반 몬스터. MonsterAbility 기반 병합 후 기획
+- [ ] 🔀 몬스터 특수 능력 기획 (MonsterAbility 훅은 생겼고 실제 능력 에셋은 없음)
+- [ ] 🔀 감정/강화 주문서 에셋 생성 및 등장 확률
