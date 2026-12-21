@@ -16,7 +16,7 @@ namespace DungeonCore
             float mult = 1f + bonusMultiplierPerLevel * level;
             int result = Mathf.RoundToInt(baseDamage * mult);
             if (result > baseDamage)
-                Debug.Log($"[특성] 기습! {baseDamage} -> {result}");
+                Debug.Log($"[특성] 첫 공격! {baseDamage} -> {result}");
             return result;
         }
 

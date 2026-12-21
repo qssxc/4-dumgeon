@@ -21,6 +21,9 @@ namespace DungeonCore
     ///   - 속도 200 몬스터: 플레이어(100) 1행동마다 2번 행동
     ///   - 속도 50 몬스터: 플레이어 2행동마다 1번 행동
     ///   - 신속 상태 플레이어(150): 몬스터(100) 2행동마다 3번 행동
+    /// 또한 행동마다 걸리는 시간이 다를 수 있다(ITurnActor.LastActionTime).
+    ///   - 이동 0.5(이동 2배속 몬스터): 플레이어 1행동마다 2칸 이동, 공격은 1번
+    ///   - 공격 1.5(느린 공격): 플레이어 3행동마다 2번 공격
     /// </summary>
     public class TurnManager : MonoBehaviour
     {
@@ -110,6 +113,8 @@ namespace DungeonCore
 
                     actor.Energy -= ActionCost;
                     yield return StartCoroutine(actor.TakeTurn(this));
+                    // 표준(1)과 다른 시간이 든 행동이면 차액만큼 에너지를 더 빼거나 돌려준다.
+                    actor.Energy -= ActionCost * (Mathf.Max(0.1f, actor.LastActionTime) - 1f);
                 }
 
                 if (stop) break;

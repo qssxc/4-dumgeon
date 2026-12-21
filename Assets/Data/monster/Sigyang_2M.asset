@@ -16,12 +16,17 @@ MonoBehaviour:
   maxHP: 12
   attack: 3
   defense: 1
+  accuracy: 9
+  evasion: 5
+  critChance: 0
+  critMultiplier: 1.5
   speed: 100
   detectRange: 5
   xpReward: 14
   sprite: {fileID: 1211947036219583353, guid: a1842126ac5743e41aa1f379dfed1b11, type: 3}
   behavior: 0
-  actionsPerTurn: 2
+  moveSpeed: 2
+  attackDelay: 1
   attackRange: 1
   projectileColor: {r: 1, g: 0.41799286, b: 0.39999998, a: 1}
   idleFrames: []

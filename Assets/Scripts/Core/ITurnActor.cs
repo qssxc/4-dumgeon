@@ -13,6 +13,13 @@ namespace DungeonCore
         bool IsAlive { get; }
 
         /// <summary>
+        /// 직전 TakeTurn에서 쓴 시간 배율 (1 = 표준 행동 1회). TurnManager가 행동 후
+        /// ActionCost x 이 값만큼 에너지를 차감한다. 0.5면 같은 시간에 두 번, 1.5면 2/3번 행동.
+        /// 픽셀던전의 spend(1/speed) / spend(attackDelay)에 해당.
+        /// </summary>
+        float LastActionTime { get; }
+
+        /// <summary>
         /// 행동하려면 외부 입력이 필요한 액터(플레이어)면 true.
         /// TurnManager는 이 액터가 다시 행동할 차례가 되면 처리를 멈추고 입력을 기다린다.
         /// </summary>

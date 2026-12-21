@@ -369,6 +369,8 @@ namespace DungeonCore
             TrapController.DestroyAll();
             LockedDoorController.DestroyAll();
 
+            MonsterController.Prefab = monsterPrefab; // 능력(분열/소환)이 몬스터를 만들 때 사용
+
             var rendererGO = new GameObject("DungeonRenderer");
             var renderer = rendererGO.AddComponent<DungeonRenderer>();
             renderer.Render(dungeon);
@@ -592,7 +594,8 @@ namespace DungeonCore
             }
 
             var boss = Instantiate(monsterPrefab);
-            boss.Init(data, dungeon.Map, currentPlayer, spot.Value);
+            // 배회하면 계단 앞을 떠나므로, 플레이어를 발견할 때까지 제자리에서 자게 한다
+            boss.Init(data, dungeon.Map, currentPlayer, spot.Value, MonsterState.Sleeping);
             return boss;
         }
 
@@ -795,7 +798,7 @@ namespace DungeonCore
                 var data = PickMonster(consoleRng);
                 if (data == null) break;
                 var monster = Instantiate(monsterPrefab);
-                monster.Init(data, currentMap, currentPlayer, pos);
+                monster.Init(data, currentMap, currentPlayer, pos, MonsterState.Hunting); // 콘솔 소환은 바로 전투 테스트용
             }
         }
     }
