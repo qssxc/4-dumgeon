@@ -43,6 +43,10 @@ namespace DungeonCore
         public ItemType itemType = ItemType.Misc;
         public Sprite icon;
 
+        [Header("상점")]
+        [Tooltip("상점 기본가(1층 기준). 0이면 아이템 타입별 기본가를 사용 (ShopPricing).")]
+        public int price = 0;
+
         [Header("스택")]
         public bool stackable = false;
         public int maxStack = 1;

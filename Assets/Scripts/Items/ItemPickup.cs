@@ -16,12 +16,46 @@ namespace DungeonCore
         public ItemInstance Item { get; private set; }
         public Vector2Int GridPosition { get; private set; }
 
+        /// <summary>상점 판매가. 0이면 일반 바닥 아이템(그냥 주울 수 있음).</summary>
+        public int Price { get; private set; }
+        public bool IsForSale => Price > 0;
+
         private SpriteRenderer spriteRenderer;
+        private TMPro.TextMeshPro priceLabel;
 
         /// <summary>fog of war: 시야 밖이면 바닥 아이템을 숨긴다.</summary>
         public void SetSeen(bool seen)
         {
             if (spriteRenderer != null) spriteRenderer.enabled = seen;
+            if (priceLabel != null) priceLabel.enabled = seen;
+        }
+
+        /// <summary>상점 상품으로 지정하고 머리 위에 가격표를 띄운다.</summary>
+        public void SetPrice(int price)
+        {
+            Price = Mathf.Max(0, price);
+            if (!IsForSale)
+            {
+                if (priceLabel != null) Destroy(priceLabel.gameObject);
+                priceLabel = null;
+                return;
+            }
+
+            if (priceLabel == null)
+            {
+                var go = new GameObject("PriceLabel");
+                go.transform.SetParent(transform, false);
+                go.transform.localPosition = new Vector3(0f, 0.62f, 0f);
+                priceLabel = go.AddComponent<TMPro.TextMeshPro>();
+                UIFont.ApplyTMP(priceLabel);
+                priceLabel.fontSize = 3f;
+                priceLabel.alignment = TMPro.TextAlignmentOptions.Center;
+                priceLabel.color = new Color(1f, 0.82f, 0.2f);
+                priceLabel.enableWordWrapping = false;
+                priceLabel.rectTransform.sizeDelta = new Vector2(2f, 0.5f);
+                priceLabel.sortingOrder = 6; // 플레이어 위에도 읽히도록
+            }
+            priceLabel.text = $"{Price}G";
         }
 
         public void Init(ItemInstance item, Vector2Int gridPosition)

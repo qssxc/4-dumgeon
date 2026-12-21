@@ -14,11 +14,13 @@ namespace DungeonCore
 
         private bool isVisible;
         private int reachedDepth = 1;
+        private int goldEarned = -1; // -1이면 표시 안 함
 
-        public void Show(int depth)
+        public void Show(int depth, int gold = -1)
         {
             isVisible = true;
             reachedDepth = depth;
+            goldEarned = gold;
         }
 
         public void Hide() => isVisible = false;
@@ -48,6 +50,9 @@ namespace DungeonCore
             };
             GUI.Label(new Rect(0, Screen.height * 0.28f + 90, Screen.width, 40),
                 $"도달한 층: {reachedDepth}", subStyle);
+            if (goldEarned >= 0)
+                GUI.Label(new Rect(0, Screen.height * 0.28f + 130, Screen.width, 40),
+                    $"모은 골드: {goldEarned}", subStyle);
 
             const float bw = 220f, bh = 56f;
             float bx = (Screen.width - bw) / 2f;

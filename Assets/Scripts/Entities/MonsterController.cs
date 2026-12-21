@@ -419,7 +419,17 @@ namespace DungeonCore
 
         public void Die()
         {
+            DropGold();
             Destroy(gameObject); // 실제 정리는 OnDestroy()에서 일괄 처리 (중복 방지)
+        }
+
+        /// <summary>사망 원인과 무관하게 MonsterData의 드랍 확률/범위대로 제자리에 골드를 떨군다.</summary>
+        private void DropGold()
+        {
+            if (Data == null || Data.goldMax <= 0 || Random.value >= Data.goldDropChance) return;
+            int lo = Mathf.Max(0, Mathf.Min(Data.goldMin, Data.goldMax));
+            int amount = Random.Range(lo, Data.goldMax + 1);
+            GoldPickup.Spawn(GridPosition, amount);
         }
 
         private void OnDestroy()

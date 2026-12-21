@@ -105,6 +105,9 @@ namespace DungeonCore
             foreach (var it in ItemPickup.All)
                 if (it != null) it.SetSeen(visibleNow.Contains(it.GridPosition));
 
+            foreach (var g in GoldPickup.All)
+                if (g != null) g.SetSeen(visibleNow.Contains(g.GridPosition));
+
             // 함정은 지형처럼 취급: 탐지/발동된 함정은 기억(explored)에도 남는다.
             foreach (var t in TrapController.All)
                 if (t != null)

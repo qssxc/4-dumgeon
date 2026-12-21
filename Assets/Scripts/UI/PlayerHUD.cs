@@ -18,12 +18,14 @@ namespace DungeonCore
         private TextMeshProUGUI levelText;
         private Image hungerFill;
         private TextMeshProUGUI hungerText;
+        private TextMeshProUGUI goldText;
 
         private static readonly Color HpColor = new Color(0.8f, 0.2f, 0.2f);
         private static readonly Color XpColor = new Color(0.3f, 0.6f, 0.9f);
         private static readonly Color SatiatedColor = new Color(0.85f, 0.65f, 0.25f);
         private static readonly Color HungryColor = new Color(0.95f, 0.45f, 0.15f);
         private static readonly Color StarvingColor = new Color(0.9f, 0.15f, 0.15f);
+        private static readonly Color GoldColor = new Color(1f, 0.82f, 0.2f);
         private static readonly Color BarBg = new Color(0.1f, 0.1f, 0.12f, 0.9f);
 
         private void Start()
@@ -61,6 +63,9 @@ namespace DungeonCore
                 hungerText.text = state == HungerState.Satiated ? "" : Hunger.Label(state);
                 hungerText.color = col;
             }
+
+            if (player.Wallet != null)
+                goldText.text = $"골드 {player.Wallet.Gold}";
         }
 
         private void BuildUI()
@@ -92,6 +97,8 @@ namespace DungeonCore
             MakeBar(panel.transform, new Vector2(0, -56), 340, 10, BarBg, XpColor, out xpFill);
             MakeBar(panel.transform, new Vector2(0, -70), 340, 10, BarBg, SatiatedColor, out hungerFill);
             hungerText = MakeText(panel.transform, new Vector2(0, -82), 340, 20, 15, TextAlignmentOptions.TopLeft);
+            goldText = MakeText(panel.transform, new Vector2(0, -82), 340, 20, 15, TextAlignmentOptions.TopRight);
+            goldText.color = GoldColor;
         }
 
         private void MakeBar(Transform parent, Vector2 pos, float w, float h, Color bg, Color fillColor, out Image fill)
