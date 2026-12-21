@@ -98,9 +98,12 @@ namespace DungeonCore.Tests
         [Test]
         public void AllFloorTiles_AreReachableFromEntrance()
         {
+            // 잠긴 방 안쪽은 문을 열기 전엔 못 가므로 제외 (기본 카탈로그에 잠긴 방이 없으면 전부)
             ForEachSample(d =>
             {
-                var floor = d.Map.GetAllWalkableTiles();
+                var floor = d.Map.GetAllWalkableTiles()
+                    .Where(t => !d.LockedDoors.Any(l => l.Guards.Bounds.Contains(t)))
+                    .ToList();
                 var reached = FloodFill(d.Map, d.Entrance.Center);
                 return reached.Count == floor.Count ? null : $"도달 {reached.Count}/{floor.Count}칸";
             });

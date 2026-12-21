@@ -31,18 +31,21 @@ namespace DungeonCore.Tests
             public readonly List<RoomCandidate> Seen = new();
 
             private readonly bool allowLoops;
+            private readonly bool locked;
 
             public ShrineRoomType(float chance = 1f, int minDepth = 1, System.Func<RoomCandidate, bool> fits = null,
-                                  bool allowLoops = true)
+                                  bool allowLoops = true, bool locked = false)
                 : base(chance)
             {
                 this.minDepth = minDepth;
                 this.fits = fits;
                 this.allowLoops = allowLoops;
+                this.locked = locked;
             }
 
             public override int MinDepth => minDepth;
             public override bool AllowLoops => allowLoops;
+            public override bool Locked => locked;
 
             public override bool Fits(RoomCandidate c)
             {
@@ -124,7 +127,64 @@ namespace DungeonCore.Tests
             }
         }
 
+        [Test]
+        public void LockedSpecial_IsPlacedOnlyInDeadEnds_AndNeverGetsLoops()
+        {
+            // Fits는 아무 데나 허용해도, 잠긴 방이면 막다른 방(4번)만 후보
+            for (int seed = 0; seed < 20; seed++)
+            {
+                var type = new ShrineRoomType(locked: true);
+                var roles = RoleStage.Assign(MakeBranchLayout(), new[] { type }, 1, new DungeonRandom(seed));
+                CollectionAssert.AreEquivalent(new[] { 4 }, roles.Special.Keys, $"seed {seed}");
+                CollectionAssert.AreEquivalent(new[] { 4 }, roles.RoomsWithoutLoops(), "잠긴 방은 AllowLoops와 무관하게 루프 제외");
+                Assert.IsTrue(type.Seen.All(c => c.DoorCount == 1), "Fits에는 막다른 방만 넘어와야 함");
+            }
+        }
+
         // ───────────── 전체 파이프라인 ─────────────
+
+        [Test]
+        public void LockedSpecial_GetsOneLockedDoor_AndOnlyItIsCutOff()
+        {
+            var settings = new GenerationSettings { extraLoopChance = 1f }; // 붙일 수 있는 루프는 전부 붙임
+            var generator = new DungeonGenerator(new SpecialRoomType[] { new ShrineRoomType(locked: true) });
+
+            int placed = 0;
+            for (int seed = 0; seed < 50; seed++)
+            {
+                var d = generator.Generate(settings, seed, depth: 1);
+                var vault = d.Rooms.OfType<ShrineRoom>().SingleOrDefault();
+                if (vault == null)
+                {
+                    Assert.IsEmpty(d.LockedDoors, $"seed {seed}");
+                    continue;
+                }
+                placed++;
+
+                // 잠긴 문 1개, 그 방의 하나뿐인 문 칸에, 맵에서는 막힌 바닥
+                Assert.AreEqual(1, d.LockedDoors.Count, $"seed {seed}");
+                var locked = d.LockedDoors[0];
+                Assert.AreSame(vault, locked.Guards, $"seed {seed}");
+                var vaultDoors = d.Doors.Where(x => x.Connects(vault)).ToList();
+                Assert.AreEqual(1, vaultDoors.Count, $"seed {seed}: 잠긴 방 문 개수");
+                Assert.AreEqual(vaultDoors[0].Position, locked.Position, $"seed {seed}");
+                Assert.IsTrue(d.Map.IsFloor(locked.Position), $"seed {seed}");
+                Assert.IsTrue(d.Map.IsBlocked(locked.Position), $"seed {seed}");
+                Assert.IsFalse(d.Map.IsWalkable(locked.Position), $"seed {seed}");
+
+                // 입구에서: 잠긴 방 안쪽만 빼고 전부 닿는다 (출구 계단 포함)
+                var reached = MapAnalysis.Reachable(d.Map, d.Entrance.Center);
+                Assert.IsTrue(reached.Contains(d.Exit.StairsPosition), $"seed {seed}: 계단에 못 감");
+                foreach (var t in d.Map.GetAllWalkableTiles())
+                    Assert.AreEqual(!vault.Bounds.Contains(t), reached.Contains(t), $"seed {seed}: {t}");
+
+                // 문을 열면 전부 닿는다
+                d.Map.ClearBlocked(locked.Position);
+                Assert.AreEqual(d.Map.GetAllWalkableTiles().Count, MapAnalysis.Reachable(d.Map, d.Entrance.Center).Count,
+                    $"seed {seed}: 문을 열어도 못 가는 칸");
+            }
+            Assert.Greater(placed, 40, $"잠긴 방이 너무 드묾: 50층 중 {placed}층");
+        }
 
         [Test]
         public void CustomSpecialRoom_WorksThroughGenerationAndSpawning()

@@ -39,15 +39,39 @@ namespace DungeonCore
             foreach (var door in doors)
                 canvas.Carve(door.Position);
 
+            var map = new DungeonMap(mapSize.x, mapSize.y, canvas.GetFloorTiles(),
+                                     sightBlockers: doors.Select(d => d.Position));
+            var lockedDoors = CreateLockedDoors(layout, roles, rooms, doorsByRoom);
+            foreach (var locked in lockedDoors)
+                map.SetBlocked(locked.Position);
+
             return new GeneratedDungeon
             {
-                Map = new DungeonMap(mapSize.x, mapSize.y, canvas.GetFloorTiles(),
-                                     sightBlockers: doors.Select(d => d.Position)),
+                Map = map,
                 Rooms = rooms.ToList(),
                 Entrance = (EntranceRoom)rooms[roles.Entrance],
                 Exit = (ExitRoom)rooms[roles.Exit],
                 Doors = doors,
+                LockedDoors = lockedDoors,
             };
+        }
+
+        /// <summary>잠긴 특수방마다 그 방의 하나뿐인 문 칸에 잠긴 문을 만든다 (방 인덱스 순).</summary>
+        private static List<LockedDoor> CreateLockedDoors(RoomLayout layout, RoomRoles roles, Room[] rooms,
+                                                          List<Vector2Int>[] doorsByRoom)
+        {
+            var result = new List<LockedDoor>();
+            foreach (var kv in roles.Special.OrderBy(kv => kv.Key))
+            {
+                if (!kv.Value.Locked) continue;
+                var roomDoors = doorsByRoom[kv.Key];
+                // RoleStage(막다른 방만)와 LoopStage(루프 제외)가 보장하는 조건 - 깨지면 생성기 버그
+                if (roomDoors.Count != 1)
+                    throw new System.InvalidOperationException(
+                        $"잠긴 방 {layout.Bounds[kv.Key]}의 문이 {roomDoors.Count}개 (1개여야 함)");
+                result.Add(new LockedDoor(roomDoors[0], rooms[kv.Key]));
+            }
+            return result;
         }
 
         private static Room CreateRoom(RoomLayout layout, RoomRoles roles, int i)

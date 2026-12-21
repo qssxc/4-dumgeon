@@ -31,6 +31,7 @@ namespace DungeonCore
 
                 int? pick = layout.Contents
                     .Where(i => i != entrance && i != exit && !roles.Special.ContainsKey(i))
+                    .Where(i => !type.Locked || doorCount[i] == 1) // 잠긴 방은 막다른 방에만
                     .Where(i => type.Fits(new RoomCandidate(layout.Bounds[i], doorCount[i], dist.TryGetValue(i, out int d) ? d : -1)))
                     .OrderBy(_ => rng.Value())
                     .Select(i => (int?)i)
