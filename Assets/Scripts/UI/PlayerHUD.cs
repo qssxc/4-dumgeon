@@ -18,12 +18,17 @@ namespace DungeonCore
         private TextMeshProUGUI levelText;
         private Image hungerFill;
         private TextMeshProUGUI hungerText;
+        private TextMeshProUGUI statusText;
 
         private static readonly Color HpColor = new Color(0.8f, 0.2f, 0.2f);
         private static readonly Color XpColor = new Color(0.3f, 0.6f, 0.9f);
         private static readonly Color SatiatedColor = new Color(0.85f, 0.65f, 0.25f);
         private static readonly Color HungryColor = new Color(0.95f, 0.45f, 0.15f);
         private static readonly Color StarvingColor = new Color(0.9f, 0.15f, 0.15f);
+        private static readonly Color FrozenColor = new Color(0.55f, 0.8f, 1f);
+        private static readonly Color VenomColor = new Color(0.8f, 0.55f, 1f);
+        private static readonly Color ParalyzedColor = new Color(1f, 0.9f, 0.4f);
+        private static readonly Color BuffColor = new Color(0.5f, 0.9f, 0.5f);
         private static readonly Color BarBg = new Color(0.1f, 0.1f, 0.12f, 0.9f);
 
         private void Start()
@@ -61,6 +66,14 @@ namespace DungeonCore
                 hungerText.text = state == HungerState.Satiated ? "" : Hunger.Label(state);
                 hungerText.color = col;
             }
+
+            // 상태이상 (배고픔 경고와 같은 줄, 오른쪽 정렬)
+            var status = c.Status;
+            statusText.text = status.Label();
+            bool debuffed = status.IsParalyzed || status.IsVenomed || status.IsFrozen || status.IsSlowed;
+            statusText.color = !debuffed ? BuffColor // 정화/정신감응/투명/부양만 걸려 있음
+                             : status.IsParalyzed ? ParalyzedColor
+                             : status.IsVenomed && !status.IsFrozen && !status.IsSlowed ? VenomColor : FrozenColor;
         }
 
         private void BuildUI()
@@ -92,6 +105,7 @@ namespace DungeonCore
             MakeBar(panel.transform, new Vector2(0, -56), 340, 10, BarBg, XpColor, out xpFill);
             MakeBar(panel.transform, new Vector2(0, -70), 340, 10, BarBg, SatiatedColor, out hungerFill);
             hungerText = MakeText(panel.transform, new Vector2(0, -82), 340, 20, 15, TextAlignmentOptions.TopLeft);
+            statusText = MakeText(panel.transform, new Vector2(0, -82), 340, 20, 15, TextAlignmentOptions.TopRight);
         }
 
         private void MakeBar(Transform parent, Vector2 pos, float w, float h, Color bg, Color fillColor, out Image fill)

@@ -157,80 +157,23 @@ namespace DungeonCore
         }
 
         /// <summary>
-        /// ItemData에 설정된 소비 효과를 실제로 적용. 데이터 주도 방식이라
-        /// 새 효과를 추가할 때 여기 케이스만 늘리고 ConsumableEffect enum에 항목을 추가하면 된다.
+        /// 소비 효과 적용. 효과 내용은 데이터 클래스(HealPotionData, FoodData 등)가 직접 구현한다.
         /// </summary>
         private void ApplyEffect(PlayerController user)
         {
-            var consumable = AsConsumable;
-            if (consumable == null)
-            {
+            if (AsConsumable is { } consumable)
+                consumable.Consume(user, this);
+            else
                 Debug.Log("이 아이템은 별다른 효과가 없다");
-                return;
-            }
-
-            var c = user.Combatant;
-            switch (consumable.effect)
-            {
-                case ConsumableEffect.Heal:
-                    int healed = c.Heal(consumable.effectAmount);
-                    Debug.Log($"체력 {healed} 회복 (현재 {c.currentHP}/{c.maxHP})");
-                    break;
-
-                case ConsumableEffect.Strength:
-                    c.AddPermanentAttack(consumable.effectAmount);
-                    Debug.Log($"공격력이 영구적으로 {consumable.effectAmount} 상승 (현재 {c.attack})");
-                    break;
-
-                case ConsumableEffect.Haste:
-                    c.ApplyHaste(consumable.effectAmount, consumable.effectDuration);
-                    Debug.Log($"{consumable.effectDuration}턴 동안 속도 +{consumable.effectAmount}");
-                    break;
-
-                case ConsumableEffect.Fire:
-                    // 마시면 자기 주변에 불 (self-immolation - 위험하지만 원작에도 있는 요소)
-                    if (TileEffectManager.Instance != null)
-                    {
-                        int duration = consumable.effectDuration > 0 ? consumable.effectDuration : 5;
-                        TileEffectManager.Instance.IgniteArea(user.GridPosition, 3, duration, user);
-                        Debug.Log("화염 포션을 마셔 주변이 불길에 휩싸였다!");
-                    }
-                    break;
-
-                case ConsumableEffect.Food:
-                    if (user.Hunger != null)
-                    {
-                        int filled = user.Hunger.Eat(consumable.effectAmount);
-                        Debug.Log($"{DisplayName}을(를) 먹었다 (포만감 +{filled}, {user.Hunger.Satiety}/{user.Hunger.MaxSatiety})");
-                        MessageLog.Post($"{DisplayName}을(를) 먹었다.", MessageLog.Good);
-                    }
-                    break;
-
-                case ConsumableEffect.None:
-                default:
-                    Debug.Log("이 아이템은 별다른 효과가 없다");
-                    break;
-            }
         }
-        /// <summary>
-        /// 이 아이템이 target 타일로 던져졌을 때 호출. 지금은 도착 알림만 하고,
-        /// 실제 효과(화염 타일 생성 등)는 다음 단계에서 TileEffectManager와 연결한다.
-        /// </summary>
+
+        /// <summary>이 아이템이 target 타일로 던져져 깨졌을 때 호출. 효과는 데이터 클래스가 결정.</summary>
         public void OnThrownTo(PlayerController thrower, Vector2Int target)
         {
-            var consumable = AsConsumable;
-            if (consumable != null && consumable.effect == ConsumableEffect.Fire)
-            {
-                if (TileEffectManager.Instance != null)
-                {
-                    int duration = consumable.effectDuration > 0 ? consumable.effectDuration : 5;
-                    TileEffectManager.Instance.IgniteArea(target, 3, duration, thrower);
-                    Debug.Log($"{target}에 화염 포션이 깨지며 불길이 번졌다!");
-                }
-                return;
-            }
-
-            Debug.Log($"{DisplayName}을(를) 던졌지만 깨져도 별 효과가 없다");
+            if (AsConsumable is { } consumable)
+                consumable.OnThrown(thrower, target, this);
+            else
+                Debug.Log($"{DisplayName}을(를) 던졌지만 별 효과가 없다");
         }
     }
 }

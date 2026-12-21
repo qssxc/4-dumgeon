@@ -9,9 +9,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 606136e0165917246a1d1326acf2fd0a, type: 3}
+  m_Script: {fileID: 11500000, guid: 25fb5f1e9d654f3aa994402d2326d415, type: 3}
   m_Name: Ration
-  m_EditorClassIdentifier: Assembly-CSharp::DungeonCore.ConsumableData
+  m_EditorClassIdentifier: Assembly-CSharp::DungeonCore.FoodData
   itemName: "식량"
   description: "포만감을 크게 회복한다."
   itemType: 6
@@ -21,6 +21,5 @@ MonoBehaviour:
   throwable: 0
   identifiedByDefault: 1
   appearanceGroup: 
-  effect: 5
   effectAmount: 300
   effectDuration: 0

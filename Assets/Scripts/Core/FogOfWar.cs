@@ -98,9 +98,10 @@ namespace DungeonCore
 
         private void ApplyEntities()
         {
-            // 몬스터/아이템은 "지금 보이는" 칸에 있을 때만 표시
+            // 몬스터/아이템은 "지금 보이는" 칸에 있을 때만 표시. 정신감응 중이면 몬스터는 전부 보인다.
+            bool mindVision = player.Combatant != null && player.Combatant.Status.HasMindVision;
             foreach (var m in MonsterController.All)
-                if (m != null) m.SetSeen(visibleNow.Contains(m.GridPosition));
+                if (m != null) m.SetSeen(mindVision || visibleNow.Contains(m.GridPosition));
 
             foreach (var it in ItemPickup.All)
                 if (it != null) it.SetSeen(visibleNow.Contains(it.GridPosition));

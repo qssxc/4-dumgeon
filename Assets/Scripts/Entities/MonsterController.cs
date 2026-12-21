@@ -29,7 +29,7 @@ namespace DungeonCore
         private HealthBar healthBar;
         private HitFlash hitFlash;
 
-        public int Speed => Data.speed;
+        public int Speed => Mathf.RoundToInt(Data.speed * Combatant.Status.SpeedMultiplier); // 둔화 스택만큼 감속
         public float Energy { get; set; }
         public bool IsAlive => Combatant.IsAlive;
         public bool WaitsForInput => false;
@@ -60,6 +60,11 @@ namespace DungeonCore
 
             hitFlash = GetComponent<HitFlash>();
             if (hitFlash == null) hitFlash = gameObject.AddComponent<HitFlash>();
+
+            // 빙결/독 색조 표시
+            var statusVisual = GetComponent<StatusVisual>();
+            if (statusVisual == null) statusVisual = gameObject.AddComponent<StatusVisual>();
+            statusVisual.Bind(Combatant.Status);
 
             // 머리 위 체력바 (피해를 입었을 때만 표시)
             healthBar = HealthBar.Create(transform, Combatant, yOffset: 0.6f);
@@ -97,13 +102,28 @@ namespace DungeonCore
         /// </summary>
         public IEnumerator TakeTurn(TurnManager manager)
         {
-            int actions = Mathf.Max(1, Data.actionsPerTurn);
-            for (int i = 0; i < actions; i++)
+            // 빙결/마비: 이번 차례(actionsPerTurn 전체)를 통째로 건너뛴다. 맹독은 행동 불가여도 돈다.
+            if (!Combatant.Status.ConsumeIncapacitatedTurn())
             {
-                // 중간에 죽거나 플레이어가 죽으면 남은 행동 취소
-                if (!IsAlive || player == null || !player.Combatant.IsAlive) yield break;
-                yield return StartCoroutine(DecideAndAct());
+                int actions = Mathf.Max(1, Data.actionsPerTurn);
+                for (int i = 0; i < actions; i++)
+                {
+                    // 중간에 죽거나 플레이어가 죽으면 남은 행동 취소
+                    if (!IsAlive || player == null || !player.Combatant.IsAlive) yield break;
+                    yield return StartCoroutine(DecideAndAct());
+                }
             }
+
+            TickVenom();
+            Combatant.Status.TickTimers();
+        }
+
+        /// <summary>맹독 상태면 피해 1회 적용 (자기 차례가 끝날 때마다). 처치 보상은 맹독을 건 쪽에 귀속.</summary>
+        private void TickVenom()
+        {
+            if (!IsAlive) return;
+            int dmg = Combatant.Status.TickVenom(out var source);
+            if (dmg > 0) TakeDamage(dmg, source);
         }
 
         /// <summary>한 번의 행동. behavior에 따라 분기.</summary>
@@ -111,8 +131,8 @@ namespace DungeonCore
         {
             int distToPlayer = GridUtils.ManhattanDistance(GridPosition, player.GridPosition);
 
-            // 감지 범위 밖 -> 배회 (픽셀던전처럼 몬스터가 맵을 돌아다님)
-            if (distToPlayer > Data.detectRange)
+            // 감지 범위 밖이거나 플레이어가 투명 -> 배회 (픽셀던전처럼 몬스터가 맵을 돌아다님)
+            if (distToPlayer > Data.detectRange || player.Combatant.Status.IsInvisible)
             {
                 if (Random.value < wanderChance)
                     yield return StartCoroutine(WanderStep());
