@@ -62,13 +62,15 @@ namespace DungeonCore
                     for (int y = room.Bounds.yMin; y < room.Bounds.yMax; y++)
                     {
                         var pos = new Vector2Int(x, y);
-                        if (map.IsWalkable(pos))
+                        if (map.IsFloor(pos))
                             roomTileColor[pos] = c;
                     }
                 }
             }
 
-            foreach (var tile in map.GetAllWalkableTiles())
+            // 바닥/벽은 지형(IsFloor) 기준 - 잠긴 문 같은 막힌 칸도 바닥으로 그리고,
+            // 그 위의 모습은 막은 쪽(예: 잠긴 문 오브젝트)이 따로 그린다.
+            foreach (var tile in map.GetAllFloorTiles())
             {
                 Color color = roomTileColor.TryGetValue(tile, out var c) ? c : floorColor;
                 CreateTileQuad(tile, sprite, color, sortingOrder: 0, name: "Floor");
@@ -76,12 +78,12 @@ namespace DungeonCore
 
             // 바닥 타일 하나하나의 인접이 바닥이 아니면 그 자리에 벽을 그림
             var wallPositions = new HashSet<Vector2Int>();
-            foreach (var tile in map.GetAllWalkableTiles())
+            foreach (var tile in map.GetAllFloorTiles())
             {
                 foreach (var dir in GridUtils.Directions8)
                 {
                     var neighbor = tile + dir;
-                    if (!map.IsWalkable(neighbor))
+                    if (!map.IsFloor(neighbor))
                         wallPositions.Add(neighbor);
                 }
             }

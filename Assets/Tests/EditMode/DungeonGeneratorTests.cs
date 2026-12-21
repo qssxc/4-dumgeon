@@ -169,7 +169,7 @@ namespace DungeonCore.Tests
         {
             ForEachSample(d =>
             {
-                foreach (var t in d.Map.GetAllWalkableTiles())
+                foreach (var t in d.Map.GetAllFloorTiles())
                     if (t.x < 1 || t.y < 1 || t.x > d.Map.width - 2 || t.y > d.Map.height - 2)
                         return $"바닥 {t}가 맵({d.Map.width}x{d.Map.height}) 최외곽 밖";
                 return null;
@@ -257,7 +257,7 @@ namespace DungeonCore.Tests
                 sb.Append($"{r.GetType().Name} {r.Bounds.x},{r.Bounds.y},{r.Bounds.width},{r.Bounds.height}\n");
             foreach (var door in d.Doors)
                 sb.Append($"door {door.Position.x},{door.Position.y}\n");
-            foreach (var t in d.Map.GetAllWalkableTiles().OrderBy(t => t.x).ThenBy(t => t.y))
+            foreach (var t in d.Map.GetAllFloorTiles().OrderBy(t => t.x).ThenBy(t => t.y))
                 sb.Append($"{t.x},{t.y};");
             return sb.ToString();
         }
