@@ -89,6 +89,27 @@ namespace DungeonCore
         [SerializeField] private Color lockedDoorColor = new Color(0.85f, 0.6f, 0.15f); // 일반 문(갈색)보다 밝은 놋쇠색
         [SerializeField] private System.Collections.Generic.List<AppearanceData> appearances = new();
 
+        [Header("골드")]
+        [Tooltip("층마다 바닥에 놓이는 골드 더미 수.")]
+        [SerializeField] private int goldPilesPerFloor = 4;
+        [Tooltip("1층 기준 더미 하나의 골드 범위 (최소~최대).")]
+        [SerializeField] private Vector2Int goldPerPile = new Vector2Int(5, 15);
+        [Tooltip("층이 1 깊어질 때마다 더미 골드에 곱해지는 증가율. 0.25면 층당 +25%.")]
+        [SerializeField] private float goldDepthScaling = 0.25f;
+        [Tooltip("보물방 중앙(아이템 자리 옆)에 추가로 놓이는 골드 배율.")]
+        [SerializeField] private float treasureRoomGoldMultiplier = 3f;
+
+        [Header("상점")]
+        [Tooltip("상점이 등장하는 층 번호.")]
+        [SerializeField] private System.Collections.Generic.List<int> shopDepths = new() { 6, 11, 16 };
+        [Tooltip("상점에 진열되는 상품 수 (방 크기에 따라 줄어들 수 있음). 그중 1개는 음식 확정.")]
+        [SerializeField] private int shopStockCount = 6;
+        [Tooltip("층이 1 깊어질 때마다 상점 가격 가산율. 0.1이면 층당 +10%.")]
+        [SerializeField] private float shopPriceDepthScaling = 0.1f;
+        [SerializeField] private Color shopFloorColor = new Color(0.45f, 0.35f, 0.6f);
+
+        private Room currentShopRoom; // 이번 층의 상점 방 (없으면 null)
+
         [Header("캐릭터 선택 (시연용)")]
         [SerializeField] private System.Collections.Generic.List<CharacterClassData> characterClasses = new();
 
@@ -261,6 +282,21 @@ namespace DungeonCore
                 devConsole.Print($"포만감 {h.Satiety}/{h.MaxSatiety} ({Hunger.Label(h.State)})");
             });
 
+            devConsole.RegisterCommand("gold", "골드 확인/설정. 예: gold 500 (인자 없으면 출력)", args =>
+            {
+                RequirePlayer();
+                var w = currentPlayer.Wallet;
+                if (args.Length > 0) w.Set(int.Parse(args[0]));
+                devConsole.Print($"골드 {w.Gold} (이번 런 획득 {w.TotalEarned})");
+            });
+
+            devConsole.RegisterCommand("shop", "현재 층 상점 위치(방 범위) 출력", _ =>
+            {
+                RequirePlayer();
+                if (currentShopRoom == null) { devConsole.Print($"이 층에는 상점이 없음 (상점 층: {string.Join(", ", shopDepths)})"); return; }
+                devConsole.Print($"상점 위치: {currentShopRoom.Bounds}");
+            });
+
             devConsole.RegisterCommand("depth", "현재 층 번호 출력", _ =>
                 devConsole.Print($"현재 층: {currentDepth}/{maxDepth}{(IsBossFloor(currentDepth) ? " (보스층)" : "")}"));
 
@@ -329,6 +365,7 @@ namespace DungeonCore
             if (currentRendererGO != null) Destroy(currentRendererGO);
             MonsterController.DestroyAll();
             ItemPickup.DestroyAll();
+            GoldPickup.DestroyAll();
             TrapController.DestroyAll();
             LockedDoorController.DestroyAll();
 
@@ -342,6 +379,10 @@ namespace DungeonCore
                 LockedDoorController.Create(lockedDoor, dungeon.Map, lockedDoorColor, rendererGO.transform);
 
             Vector2Int playerStart = dungeon.Entrance.Center;
+
+            // 상점 방은 스폰보다 먼저 정해야 몬스터/함정/아이템 배치에서 제외할 수 있다
+            currentShopRoom = shopDepths.Contains(currentDepth) ? PickShopRoom(dungeon) : null;
+            if (currentShopRoom != null) TintShopRoom(renderer, dungeon, currentShopRoom);
 
             if (currentPlayer == null)
             {
@@ -375,6 +416,8 @@ namespace DungeonCore
                 FoodCount = itemPickupPrefab != null && foodPool.Count > 0 ? foodPerFloor : 0,
                 ItemChancePerRoom = itemSpawnChancePerRoom,
                 EntranceSafeRadius = entranceSafeRadius,
+                GoldPileCount = goldPilesPerFloor,
+                ReservedRoom = currentShopRoom,
             }, spawnRng);
 
             SpawnMonsters(plan, dungeon.Map, spawnRng);
@@ -382,7 +425,9 @@ namespace DungeonCore
             SpawnItems(plan, spawnRng);
             SpawnFood(plan, spawnRng);
             SpawnKeys(plan);
+            SpawnGold(plan, spawnRng);
             SpawnTraps(plan, spawnRng);
+            SpawnShopStock(dungeon.Map, spawnRng);
             SetupCamera(currentPlayer.transform);
 
             SetupFog(dungeon.Map, renderer);
@@ -396,6 +441,8 @@ namespace DungeonCore
             MessageLog.Post($"지하 {currentDepth}/{maxDepth}층 진입", MessageLog.Highlight);
             if (currentBoss != null)
                 MessageLog.Post($"보스층! {currentBoss.Combatant.displayName}이(가) 계단을 지키고 있다.", MessageLog.Bad);
+            if (currentShopRoom != null)
+                MessageLog.Post("이 층 어딘가에 상점이 있다. (상품 위에서 E: 구매)", MessageLog.Highlight);
         }
 
         /// <summary>이번 층의 fog of war를 만들고 턴 종료마다 재계산되도록 연결.</summary>
@@ -487,12 +534,12 @@ namespace DungeonCore
 
         private void HandlePlayerDied()
         {
-            gameUI.ShowGameOver(currentDepth);
+            gameUI.ShowGameOver(currentDepth, currentPlayer.Wallet?.TotalEarned ?? -1);
         }
 
         private void HandleVictory()
         {
-            gameUI.ShowVictory(currentDepth);
+            gameUI.ShowVictory(currentDepth, currentPlayer.Wallet?.TotalEarned ?? -1);
         }
 
         /// <summary>보스층 여부. bossFloorInterval의 배수 층 (maxDepth 이하).</summary>
@@ -632,6 +679,88 @@ namespace DungeonCore
                 if (data == null) continue;
                 Instantiate(itemPickupPrefab).Init(ItemInstance.Create(data, 1), pos);
             }
+        }
+
+        /// <summary>상점으로 쓸 방: 입구/출구/특수방/통로가 아닌 일반 방 중 가장 넓은 곳. 없으면 null.</summary>
+        private Room PickShopRoom(GeneratedDungeon dungeon)
+        {
+            return dungeon.Rooms
+                .Where(r => r is StandardRoom && r.Bounds.width >= 4 && r.Bounds.height >= 4)
+                .OrderByDescending(r => r.Bounds.width * r.Bounds.height)
+                .FirstOrDefault();
+        }
+
+        /// <summary>상점 방 바닥을 전용 색으로 칠해 멀리서도 알아볼 수 있게 (문 칸은 제외).</summary>
+        private void TintShopRoom(DungeonRenderer renderer, GeneratedDungeon dungeon, Room room)
+        {
+            for (int x = room.Bounds.xMin; x < room.Bounds.xMax; x++)
+            for (int y = room.Bounds.yMin; y < room.Bounds.yMax; y++)
+            {
+                var pos = new Vector2Int(x, y);
+                if (dungeon.Doors.Any(d => d.Position == pos)) continue;
+                if (!renderer.TileVisuals.TryGetValue(pos, out var visuals) || visuals.Count == 0) continue;
+                var floor = visuals[0]; // 첫 번째가 바닥 타일
+                floor.baseColor = shopFloorColor;
+                floor.renderer.color = shopFloorColor;
+            }
+        }
+
+        /// <summary>
+        /// 상점 상품 진열: 방 안쪽(가장자리 1칸 제외)에 격자로 배치. 음식 1개 확정,
+        /// 나머지는 아이템 풀에서 중복 없이 뽑는다(풀이 작으면 중복 허용).
+        /// </summary>
+        private void SpawnShopStock(DungeonMap map, DungeonRandom rng)
+        {
+            if (currentShopRoom == null || itemPickupPrefab == null) return;
+
+            var b = currentShopRoom.Bounds;
+            var slots = new List<Vector2Int>();
+            // 한 칸 띄어 진열 → 상품 사이로 걸어다닐 수 있고, 지나가다 의도치 않게 밟는 일이 줄어든다
+            for (int y = b.yMax - 2; y > b.yMin; y -= 2)
+            for (int x = b.xMin + 1; x < b.xMax - 1; x += 2)
+            {
+                var p = new Vector2Int(x, y);
+                if (map.IsWalkable(p)) slots.Add(p);
+            }
+            int count = Mathf.Min(shopStockCount, slots.Count);
+            if (count <= 0) return;
+
+            var stock = new List<ItemData>();
+            var food = foodPool.Where(f => f != null).ToList();
+            if (food.Count > 0) stock.Add(food[rng.Range(0, food.Count)]);
+
+            var pool = itemPool.Where(i => i != null && !stock.Contains(i)).ToList();
+            rng.Shuffle(pool);
+            for (int i = 0; stock.Count < count && pool.Count > 0; i++)
+            {
+                if (i < pool.Count) stock.Add(pool[i]);
+                else stock.Add(pool[rng.Range(0, pool.Count)]); // 풀이 상품 수보다 작으면 중복 허용
+            }
+
+            for (int i = 0; i < stock.Count && i < count; i++)
+            {
+                var inst = ItemInstance.Create(stock[i], 1);
+                var pickup = Instantiate(itemPickupPrefab);
+                pickup.Init(inst, slots[i]);
+                pickup.SetPrice(ShopPricing.PriceFor(inst, currentDepth, shopPriceDepthScaling));
+            }
+        }
+
+        /// <summary>골드 더미 배치 (위치는 SpawnPlanner). 금액은 층이 깊을수록 증가하고, 보물방 더미는 더 크다.</summary>
+        private void SpawnGold(SpawnPlan plan, DungeonRandom rng)
+        {
+            foreach (var pos in plan.Gold)
+                GoldPickup.Spawn(pos, RollGoldAmount(1f, rng));
+            foreach (var pos in plan.TreasureGold)
+                GoldPickup.Spawn(pos, RollGoldAmount(treasureRoomGoldMultiplier, rng));
+        }
+
+        private int RollGoldAmount(float multiplier, DungeonRandom rng)
+        {
+            int lo = Mathf.Max(1, Mathf.Min(goldPerPile.x, goldPerPile.y));
+            int hi = Mathf.Max(lo, goldPerPile.y);
+            float depthMul = 1f + Mathf.Max(0f, goldDepthScaling) * (currentDepth - 1);
+            return Mathf.Max(1, Mathf.RoundToInt(rng.Range(lo, hi + 1) * depthMul * multiplier));
         }
 
         private void SpawnMonsters(SpawnPlan plan, DungeonMap map, DungeonRandom rng)

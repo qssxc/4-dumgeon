@@ -53,17 +53,17 @@ namespace DungeonCore
         /// 게임오버 화면 표시. 진행 중인 불/몬스터 정리는 하지 않고 화면만 덮는다
         /// (플레이어 입력은 PlayerController가 isDead로 이미 막음).
         /// </summary>
-        public void ShowGameOver(int depth)
+        public void ShowGameOver(int depth, int goldEarned)
         {
             PrepareGameOverUI();
-            gameOverUI.Show(depth);
+            gameOverUI.Show(depth, goldEarned);
         }
 
         /// <summary>최종 보스 처치 후 클리어 화면 표시.</summary>
-        public void ShowVictory(int depth)
+        public void ShowVictory(int depth, int goldEarned)
         {
             PrepareGameOverUI();
-            gameOverUI.ShowVictory(depth);
+            gameOverUI.ShowVictory(depth, goldEarned);
         }
 
         private void PrepareGameOverUI()

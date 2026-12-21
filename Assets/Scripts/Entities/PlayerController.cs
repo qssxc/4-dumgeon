@@ -58,6 +58,10 @@ namespace DungeonCore
         [SerializeField] private HungerSettings hungerSettings = new();
         public Hunger Hunger { get; private set; }
 
+        [Header("골드")]
+        [SerializeField] private int startingGold = 0;
+        public Wallet Wallet { get; private set; }
+
         private DungeonMap map;
 
         // 대기 중인 액션 (입력 시점에 결정, TakeTurn에서 실행)
@@ -146,6 +150,8 @@ namespace DungeonCore
                 Hunger.OnStateChanged += HandleHungerStateChanged;
                 Hunger.OnStarveDamage += amount => TakeDamage(amount, new DamageSource(null, DamageKind.Hunger));
             }
+            if (Wallet == null)
+                Wallet = new Wallet(startingGold);
             if (Talents == null)
                 Talents = new TalentSet(appliedClass != null ? appliedClass.talents : null, this, Progression);
 
@@ -183,7 +189,11 @@ namespace DungeonCore
 
             // 상호작용(계단 등)은 턴을 소모하는 이동/공격과 별개로 취급
             if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
-                OnInteractPressed?.Invoke();
+            {
+                // 상점 상품 위라면 구매가 우선, 아니면 계단 등 외부 상호작용
+                if (!TryBuyAt(GridPosition))
+                    OnInteractPressed?.Invoke();
+            }
 
             int itemSlot = ReadItemSlotInput();
             if (itemSlot >= 0)
@@ -484,6 +494,7 @@ namespace DungeonCore
                     if (spriteAnimator != null && walkFrames != null && walkFrames.Length > 0)
                         StartCoroutine(spriteAnimator.PlayOnce(walkFrames, walkAnimSeconds));
                     yield return StartCoroutine(AnimateMoveTo(pendingTarget));
+                    TryPickupGoldAt(GridPosition);
                     TryPickupItemAt(GridPosition);
                     TrapController.FindAt(GridPosition)?.OnSteppedOn(this); // 밟은 즉시 함정 발동
                     break;
@@ -599,10 +610,57 @@ namespace DungeonCore
             return null;
         }
 
+        /// <summary>
+        /// 발밑 상점 상품 구매 시도. 상품이 없으면 false(다른 상호작용으로 넘김).
+        /// 상품이 있으면 성공/실패와 무관하게 true. 구매는 턴을 소모하지 않는다.
+        /// </summary>
+        private bool TryBuyAt(Vector2Int pos)
+        {
+            var pickup = ItemPickup.FindAt(pos);
+            if (pickup == null || !pickup.IsForSale) return false;
+
+            if (Wallet.Gold < pickup.Price)
+            {
+                MessageLog.Post($"골드가 부족하다. ({Wallet.Gold}/{pickup.Price})", MessageLog.Bad);
+                return true;
+            }
+            string name = pickup.Item.DisplayName;
+            int price = pickup.Price;
+            if (!Inventory.TryAdd(pickup.Item))
+            {
+                MessageLog.Post("인벤토리가 가득 찼습니다.", MessageLog.Bad);
+                return true;
+            }
+
+            Wallet.TrySpend(price);
+            MessageLog.Post($"구매: {name} (-{price}골드, 남은 골드 {Wallet.Gold})", MessageLog.Good);
+            Destroy(pickup.gameObject);
+            return true;
+        }
+
+        /// <summary>골드는 인벤토리 공간과 무관하게 밟으면 자동 획득.</summary>
+        private void TryPickupGoldAt(Vector2Int pos)
+        {
+            var gold = GoldPickup.FindAt(pos);
+            if (gold == null) return;
+
+            Wallet.Add(gold.Amount);
+            MessageLog.Post($"골드 {gold.Amount} 획득 (소지 {Wallet.Gold})", MessageLog.Good);
+            Destroy(gold.gameObject);
+        }
+
         private void TryPickupItemAt(Vector2Int pos)
         {
             var pickup = ItemPickup.FindAt(pos);
             if (pickup == null) return;
+
+            if (pickup.IsForSale)
+            {
+                // 상품은 밟아도 줍지 않음 - 가격 안내만 하고 E로 구매
+                string afford = Wallet.Gold >= pickup.Price ? "E: 구매" : "골드 부족";
+                MessageLog.Post($"{pickup.Item.DisplayName} - {pickup.Price}골드 ({afford}, 소지 {Wallet.Gold})", MessageLog.Highlight);
+                return;
+            }
 
             if (Inventory.TryAdd(pickup.Item))
             {

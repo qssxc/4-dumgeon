@@ -19,23 +19,26 @@ namespace DungeonCore
         private bool isVisible;
         private bool isVictory;
         private int reachedDepth = 1;
+        private int goldEarned = -1; // -1이면 표시 안 함
 
         private void Awake() => IsShowing = false;   // 씬 재로드 시 정적 값 초기화
         private void OnDisable() => IsShowing = false;
 
-        public void Show(int depth)
+        public void Show(int depth, int gold = -1)
         {
             isVisible = IsShowing = true;
             isVictory = false;
             reachedDepth = depth;
+            goldEarned = gold;
         }
 
         /// <summary>최종 보스 처치 후 클리어 화면.</summary>
-        public void ShowVictory(int depth)
+        public void ShowVictory(int depth, int gold = -1)
         {
             isVisible = IsShowing = true;
             isVictory = true;
             reachedDepth = depth;
+            goldEarned = gold;
         }
 
         public void Hide() => isVisible = IsShowing = false;
@@ -66,6 +69,9 @@ namespace DungeonCore
             };
             GUI.Label(new Rect(0, Screen.height * 0.28f + 90, Screen.width, 40),
                 isVictory ? $"지하 {reachedDepth}층 정복 완료!" : $"도달한 층: {reachedDepth}", subStyle);
+            if (goldEarned >= 0)
+                GUI.Label(new Rect(0, Screen.height * 0.28f + 130, Screen.width, 40),
+                    $"모은 골드: {goldEarned}", subStyle);
 
             const float bw = 220f, bh = 56f;
             float bx = (Screen.width - bw) / 2f;

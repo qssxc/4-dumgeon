@@ -17,6 +17,11 @@ namespace DungeonCore
         public int speed = 100;
         public int detectRange = 5;   // 이 거리 안에 플레이어가 들어오면 추적 시작
         public int xpReward = 5;      // 처치 시 플레이어가 얻는 경험치
+
+        [Header("골드 드랍")]
+        [Range(0f, 1f)] public float goldDropChance = 0.5f; // 사망 시 골드를 떨어뜨릴 확률
+        public int goldMin = 1;
+        public int goldMax = 5;
         public Sprite sprite;         // 없으면 MonsterController가 색 사각형으로 대체
 
         [Header("AI / 행동")]
