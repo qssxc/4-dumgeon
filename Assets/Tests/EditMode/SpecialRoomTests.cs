@@ -1,0 +1,162 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace DungeonCore.Tests
+{
+    /// <summary>
+    /// 특수방 확장 구조 테스트. 테스트 전용 특수방을 만들어 "Room 서브클래스 + SpecialRoomType만으로
+    /// 생성·스폰·분류까지 동작하는지"와 RoleStage의 배정 조건(층, 확률, Fits, 중복 금지)을 검사한다.
+    /// </summary>
+    public class SpecialRoomTests
+    {
+        // ───────────── 테스트 전용 특수방 ─────────────
+
+        /// <summary>몬스터·함정 금지, 아이템 확정인 특수방 (예: 상점·제단 같은 방).</summary>
+        private class ShrineRoom : Room
+        {
+            public ShrineRoom(RectInt bounds) : base(bounds) { }
+            public override RoomCategory Category => RoomCategory.Special;
+            public override bool AllowsMonsters => false;
+            public override bool AllowsTraps => false;
+            public override bool GuaranteesItem => true;
+            public override void Paint(DungeonCanvas canvas) => canvas.CarveRect(Bounds);
+        }
+
+        private class ShrineRoomType : SpecialRoomType
+        {
+            private readonly int minDepth;
+            private readonly System.Func<RoomCandidate, bool> fits;
+            public readonly List<RoomCandidate> Seen = new();
+
+            public ShrineRoomType(float chance = 1f, int minDepth = 1, System.Func<RoomCandidate, bool> fits = null)
+                : base(chance)
+            {
+                this.minDepth = minDepth;
+                this.fits = fits;
+            }
+
+            public override int MinDepth => minDepth;
+
+            public override bool Fits(RoomCandidate c)
+            {
+                Seen.Add(c);
+                return fits == null || fits(c);
+            }
+
+            public override Room Create(RectInt bounds) => new ShrineRoom(bounds);
+        }
+
+        // ───────────── RoleStage 배정 조건 ─────────────
+
+        /// <summary>
+        /// 0-1-2-3 일렬 + 1에 가지로 붙은 4.
+        /// 문 개수: 0:1, 1:3, 2:2, 3:1, 4:1 / 입구(0)에서 거리: 1:1, 2:2, 3:3, 4:2 → 출구는 3.
+        /// </summary>
+        private static RoomLayout MakeBranchLayout()
+        {
+            var layout = new RoomLayout();
+            foreach (var b in new[]
+                     {
+                         new RectInt(0, 0, 5, 5), new RectInt(6, 0, 5, 5), new RectInt(12, 0, 5, 5),
+                         new RectInt(18, 0, 5, 5), new RectInt(6, 6, 5, 5),
+                     })
+                layout.Contents.Add(layout.AddRoom(b));
+            layout.Edges.Add(new RoomEdge(0, 1));
+            layout.Edges.Add(new RoomEdge(1, 2));
+            layout.Edges.Add(new RoomEdge(2, 3));
+            layout.Edges.Add(new RoomEdge(1, 4));
+            return layout;
+        }
+
+        [Test]
+        public void Fits_ReceivesDoorCountAndDistance_ForEachCandidate()
+        {
+            var type = new ShrineRoomType();
+            RoleStage.Assign(MakeBranchLayout(), new[] { type }, 1, new DungeonRandom(0));
+
+            // 입구(0)·출구(3)는 후보가 아니다
+            var seen = type.Seen.Select(c => (c.Bounds.x, c.Bounds.y, c.DoorCount, c.DistanceFromEntrance)).ToList();
+            CollectionAssert.AreEquivalent(new[] { (6, 0, 3, 1), (12, 0, 2, 2), (6, 6, 1, 2) }, seen);
+        }
+
+        [Test]
+        public void Special_IsPlacedOnlyWhereItFits()
+        {
+            // 막다른 방(문 1개)만 허용 → 후보는 4번 방뿐
+            for (int seed = 0; seed < 20; seed++)
+            {
+                var type = new ShrineRoomType(fits: c => c.DoorCount == 1);
+                var roles = RoleStage.Assign(MakeBranchLayout(), new[] { type }, 1, new DungeonRandom(seed));
+                CollectionAssert.AreEquivalent(new[] { 4 }, roles.Special.Keys, $"seed {seed}");
+            }
+
+            // 맞는 방이 없으면 배정되지 않는다
+            var none = RoleStage.Assign(MakeBranchLayout(), new[] { new ShrineRoomType(fits: c => c.DoorCount > 5) }, 1, new DungeonRandom(0));
+            Assert.IsEmpty(none.Special);
+        }
+
+        [Test]
+        public void Special_RespectsMinDepth()
+        {
+            var types = new[] { new ShrineRoomType(minDepth: 3) };
+            Assert.IsEmpty(RoleStage.Assign(MakeBranchLayout(), types, 2, new DungeonRandom(0)).Special);
+            Assert.AreEqual(1, RoleStage.Assign(MakeBranchLayout(), types, 3, new DungeonRandom(0)).Special.Count);
+        }
+
+        [Test]
+        public void SeveralSpecials_NeverShareARoom()
+        {
+            for (int seed = 0; seed < 20; seed++)
+            {
+                var types = new SpecialRoomType[] { new ShrineRoomType(), new TreasureRoomType(1f), new ShrineRoomType() };
+                var roles = RoleStage.Assign(MakeBranchLayout(), types, 1, new DungeonRandom(seed));
+
+                // 후보는 1, 2, 4 세 개 → 세 종류가 겹치지 않고 하나씩
+                CollectionAssert.AreEquivalent(new[] { 1, 2, 4 }, roles.Special.Keys, $"seed {seed}");
+                CollectionAssert.AreEquivalent(types, roles.Special.Values, $"seed {seed}");
+            }
+        }
+
+        // ───────────── 전체 파이프라인 ─────────────
+
+        [Test]
+        public void CustomSpecialRoom_WorksThroughGenerationAndSpawning()
+        {
+            var settings = new GenerationSettings();
+            var generator = new DungeonGenerator(new SpecialRoomType[] { new ShrineRoomType() });
+            var rules = new SpawnRules
+            {
+                MonsterCount = 40, TrapCount = 10, FoodCount = 1, ItemChancePerRoom = 0f, EntranceSafeRadius = 4,
+            };
+
+            for (int seed = 0; seed < 50; seed++)
+            {
+                var d = generator.Generate(settings, seed, depth: 1);
+                var shrines = d.Rooms.OfType<ShrineRoom>().ToList();
+                Assert.AreEqual(1, shrines.Count, $"seed {seed}: 확률 1이면 항상 하나");
+                Assert.AreEqual(0, d.Rooms.Count(r => r is TreasureRoom), $"seed {seed}: 목록을 넘기면 기본 목록은 안 씀");
+
+                var shrine = shrines[0];
+                Assert.AreNotSame(d.Entrance, shrine);
+                Assert.AreNotSame(d.Exit, shrine);
+                Assert.IsTrue(d.Doors.Any(door => door.Connects(shrine)), $"seed {seed}: 특수방에 문이 없음");
+
+                var plan = SpawnPlanner.Plan(d, rules, new DungeonRandom(seed));
+                Assert.IsFalse(plan.Monsters.Any(shrine.Bounds.Contains), $"seed {seed}: 특수방 안에 몬스터");
+                Assert.IsFalse(plan.Traps.Any(shrine.Bounds.Contains), $"seed {seed}: 특수방 안에 함정");
+                Assert.IsTrue(plan.Items.Any(shrine.Bounds.Contains), $"seed {seed}: 특수방에 확정 아이템 없음");
+            }
+        }
+
+        [Test]
+        public void DefaultCatalog_ContainsTreasureRoomWithSettingsChance()
+        {
+            var catalog = SpecialRoomCatalog.CreateDefault(new GenerationSettings { treasureRoomChance = 0.25f });
+            Assert.AreEqual(1, catalog.Count);
+            Assert.IsInstanceOf<TreasureRoomType>(catalog[0]);
+            Assert.AreEqual(0.25f, catalog[0].Chance);
+        }
+    }
+}

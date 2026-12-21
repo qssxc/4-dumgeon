@@ -256,36 +256,42 @@ namespace DungeonCore.Tests
             Assert.AreEqual(1, RoleStage.ComputeBfsDistances(layout, 0)[3]);
         }
 
+        private static readonly SpecialRoomType[] NoSpecials = new SpecialRoomType[0];
+        private static SpecialRoomType[] Treasure(float chance) => new SpecialRoomType[] { new TreasureRoomType(chance) };
+
         [Test]
         public void RoleStage_ExitIsFarthestContentRoom()
         {
             var layout = MakeChainLayout();
-            Assert.AreEqual(3, RoleStage.Assign(layout, 0f, new DungeonRandom(0)).Exit);
+            Assert.AreEqual(3, RoleStage.Assign(layout, NoSpecials, 1, new DungeonRandom(0)).Exit);
 
             MakeTunnel(layout, 3); // 통로는 출구가 될 수 없다
-            Assert.AreEqual(2, RoleStage.Assign(layout, 0f, new DungeonRandom(0)).Exit);
+            Assert.AreEqual(2, RoleStage.Assign(layout, NoSpecials, 1, new DungeonRandom(0)).Exit);
         }
 
         [Test]
-        public void RoleStage_TreasureChance_ControlsTreasureRoom()
+        public void RoleStage_SpecialChance_ControlsSpecialRoom()
         {
             for (int seed = 0; seed < SeedCount; seed++)
             {
                 var layout = MakeChainLayout();
-                var none = RoleStage.Assign(layout, 0f, new DungeonRandom(seed));
-                var some = RoleStage.Assign(layout, 1f, new DungeonRandom(seed));
+                var none = RoleStage.Assign(layout, Treasure(0f), 1, new DungeonRandom(seed));
+                var some = RoleStage.Assign(layout, Treasure(1f), 1, new DungeonRandom(seed));
 
-                Assert.IsNull(none.Treasure, $"seed {seed}");
-                Assert.IsTrue(some.Treasure is 1 or 2, $"seed {seed}: 보물방 {some.Treasure}");
+                Assert.IsEmpty(none.Special, $"seed {seed}");
+                Assert.AreEqual(1, some.Special.Count, $"seed {seed}");
+                var (room, type) = some.Special.Single();
+                Assert.IsTrue(room is 1 or 2, $"seed {seed}: 보물방 {room}");
+                Assert.IsInstanceOf<TreasureRoomType>(type);
             }
         }
 
         [Test]
-        public void RoleStage_NoTreasure_WhenNoSpareContentRoom()
+        public void RoleStage_NoSpecial_WhenNoSpareContentRoom()
         {
             var layout = MakeLayout(new RectInt(0, 0, 5, 5), new RectInt(6, 0, 5, 5));
             layout.Edges.Add(new RoomEdge(0, 1));
-            Assert.IsNull(RoleStage.Assign(layout, 1f, new DungeonRandom(0)).Treasure);
+            Assert.IsEmpty(RoleStage.Assign(layout, Treasure(1f), 1, new DungeonRandom(0)).Special);
         }
 
         // ═════════════ NormalizeStage ═════════════
@@ -315,7 +321,7 @@ namespace DungeonCore.Tests
             MakeTunnel(layout, 1);
             layout.Edges.Add(new RoomEdge(0, 1));
             layout.Edges.Add(new RoomEdge(1, 2));
-            var roles = new RoomRoles { Entrance = 0, Exit = 2, Treasure = null };
+            var roles = new RoomRoles { Entrance = 0, Exit = 2 };
 
             var d = BuildStage.Build(layout, roles, new Vector2Int(19, 9));
 
@@ -342,7 +348,8 @@ namespace DungeonCore.Tests
         {
             var layout = MakeChainLayout();
             NormalizeStage.Apply(layout, 2);
-            var roles = new RoomRoles { Entrance = 0, Exit = 3, Treasure = 1 };
+            var roles = new RoomRoles { Entrance = 0, Exit = 3 };
+            roles.Special[1] = new TreasureRoomType(1f);
 
             var d = BuildStage.Build(layout, roles, new Vector2Int(30, 10));
 

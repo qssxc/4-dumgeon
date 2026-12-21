@@ -1,37 +1,50 @@
 using System.Collections.Generic;
 using System.Linq;
-using UnityEngine;
 
 namespace DungeonCore
 {
     /// <summary>
     /// 3단계: 방 역할 지정. 입구는 LayoutStage가 정한 방, 출구는 연결 그래프에서
-    /// 입구로부터 가장 먼 콘텐츠 방, 보물방은 확률적으로 나머지 콘텐츠 방 중 하나.
+    /// 입구로부터 가장 먼 콘텐츠 방, 특수방은 특수방 목록의 각 종류가 조건에 맞는 콘텐츠 방에서 고른다.
     /// </summary>
     internal static class RoleStage
     {
-        public static RoomRoles Assign(RoomLayout layout, float treasureRoomChance, DungeonRandom rng)
+        public static RoomRoles Assign(RoomLayout layout, IReadOnlyList<SpecialRoomType> specialRooms, int depth, DungeonRandom rng)
         {
             int entrance = layout.EntranceIndex;
-            int exit = FindFarthestContentRoom(layout, entrance);
+            var dist = ComputeBfsDistances(layout, entrance);
+            int exit = FindFarthestContentRoom(layout, dist, entrance);
 
-            int? treasure = null;
-            if (rng.Value() < treasureRoomChance)
+            var roles = new RoomRoles { Entrance = entrance, Exit = exit };
+
+            var doorCount = new int[layout.Count];
+            foreach (var e in layout.Edges)
             {
-                treasure = layout.Contents
-                    .Where(i => i != entrance && i != exit)
+                doorCount[e.A]++;
+                doorCount[e.B]++;
+            }
+
+            foreach (var type in specialRooms)
+            {
+                if (depth < type.MinDepth) continue;
+                if (rng.Value() >= type.Chance) continue;
+
+                int? pick = layout.Contents
+                    .Where(i => i != entrance && i != exit && !roles.Special.ContainsKey(i))
+                    .Where(i => type.Fits(new RoomCandidate(layout.Bounds[i], doorCount[i], dist.TryGetValue(i, out int d) ? d : -1)))
                     .OrderBy(_ => rng.Value())
                     .Select(i => (int?)i)
                     .FirstOrDefault();
+
+                if (pick.HasValue) roles.Special[pick.Value] = type;
             }
 
-            return new RoomRoles { Entrance = entrance, Exit = exit, Treasure = treasure };
+            return roles;
         }
 
-        private static int FindFarthestContentRoom(RoomLayout layout, int start)
+        private static int FindFarthestContentRoom(RoomLayout layout, Dictionary<int, int> dist, int start)
         {
             var contents = new HashSet<int>(layout.Contents);
-            var dist = ComputeBfsDistances(layout, start);
             int farthest = start;
             int best = -1;
             foreach (var kv in dist)

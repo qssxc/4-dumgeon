@@ -55,7 +55,7 @@ namespace DungeonCore
             if (layout.Tunnels.Contains(i)) return new TunnelRoom(bounds);
             if (i == roles.Entrance) return new EntranceRoom(bounds);
             if (i == roles.Exit) return new ExitRoom(bounds);
-            if (i == roles.Treasure) return new TreasureRoom(bounds);
+            if (roles.Special.TryGetValue(i, out var special)) return special.Create(bounds);
             return new StandardRoom(bounds);
         }
 

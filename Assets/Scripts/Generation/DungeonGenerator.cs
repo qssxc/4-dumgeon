@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace DungeonCore
 {
     /// <summary>
@@ -13,6 +15,14 @@ namespace DungeonCore
     {
         private const int MapMargin = 2;
 
+        private readonly IReadOnlyList<SpecialRoomType> specialRooms;
+
+        /// <param name="specialRooms">쓸 특수방 목록. null이면 SpecialRoomCatalog.CreateDefault(settings).</param>
+        public DungeonGenerator(IReadOnlyList<SpecialRoomType> specialRooms = null)
+        {
+            this.specialRooms = specialRooms;
+        }
+
         /// <param name="depth">층 번호 (1부터). 특수방의 등장 층 조건 등에 쓰인다.</param>
         public GeneratedDungeon Generate(GenerationSettings settings, int seed, int depth)
         {
@@ -20,7 +30,7 @@ namespace DungeonCore
 
             var layout = LayoutStage.Build(settings, rng);
             LoopStage.Apply(layout, settings.extraLoopChance, rng);
-            var roles = RoleStage.Assign(layout, settings.treasureRoomChance, rng);
+            var roles = RoleStage.Assign(layout, specialRooms ?? SpecialRoomCatalog.CreateDefault(settings), depth, rng);
             var mapSize = NormalizeStage.Apply(layout, MapMargin);
 
             var dungeon = BuildStage.Build(layout, roles, mapSize);

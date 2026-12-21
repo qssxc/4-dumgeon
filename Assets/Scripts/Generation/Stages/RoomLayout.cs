@@ -39,11 +39,13 @@ namespace DungeonCore
         }
     }
 
-    /// <summary>RoleStage가 정한 특수 방 역할.</summary>
-    internal struct RoomRoles
+    /// <summary>RoleStage가 정한 방 역할. 여기 없는 콘텐츠 방은 일반 방(StandardRoom)이 된다.</summary>
+    internal class RoomRoles
     {
         public int Entrance;
         public int Exit;
-        public int? Treasure;
+
+        /// <summary>방 인덱스 -> 그 방에 배정된 특수방 종류.</summary>
+        public readonly Dictionary<int, SpecialRoomType> Special = new();
     }
 }
