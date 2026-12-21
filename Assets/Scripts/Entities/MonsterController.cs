@@ -124,6 +124,9 @@ namespace DungeonCore
                 case MonsterBehavior.Ranged:
                     yield return StartCoroutine(ActRanged(distToPlayer));
                     break;
+                case MonsterBehavior.Flee:
+                    yield return StartCoroutine(ActFlee());
+                    break;
                 default:
                     yield return StartCoroutine(ActMelee(distToPlayer));
                     break;
@@ -141,23 +144,11 @@ namespace DungeonCore
             yield return StartCoroutine(StepToward());
         }
 
-        // ── 원거리: 사거리+시야 확보 시 투사체, 너무 붙으면 거리 벌림 ─────────
+        // ── 원거리: 사거리+시야 확보 시 투사체(바로 옆이어도 쏨), 아니면 접근 ───
         private IEnumerator ActRanged(int distToPlayer)
         {
             bool inRange = GridUtils.ChebyshevDistance(GridPosition, player.GridPosition) <= Data.attackRange;
             bool los = GridUtils.HasLineOfSight(map, GridPosition, player.GridPosition);
-
-            // 플레이어가 바로 옆까지 붙음 -> 거리를 벌려 원거리 이점을 유지(카이팅).
-            // 물러날 곳이 없으면 어쩔 수 없이 근접 공격.
-            if (IsAdjacentToPlayer())
-            {
-                Vector2Int retreat;
-                if (TryFindRetreat(out retreat))
-                    yield return StartCoroutine(MoveStep(retreat));
-                else
-                    yield return StartCoroutine(MeleeAttack());
-                yield break;
-            }
 
             if (inRange && los)
             {
@@ -167,6 +158,21 @@ namespace DungeonCore
 
             // 사거리 밖이거나 시야가 막힘 -> 쏠 수 있는 위치로 접근
             yield return StartCoroutine(StepToward());
+        }
+
+        // ── 도망: 플레이어에게서 멀어지는 칸으로 이동, 궁지에 몰리면 반격 ──────
+        // Flee 몬스터의 기본 행동.
+        private IEnumerator ActFlee()
+        {
+            if (TryFindRetreat(out Vector2Int retreat))
+            {
+                yield return StartCoroutine(MoveStep(retreat));
+                yield break;
+            }
+
+            // 물러날 곳이 없음 -> 인접해 있으면 어쩔 수 없이 근접 공격, 아니면 제자리 대기.
+            if (IsAdjacentToPlayer())
+                yield return StartCoroutine(MeleeAttack());
         }
 
         // ── 공통 행동 ──────────────────────────────────────────────────────
@@ -289,7 +295,7 @@ namespace DungeonCore
                 yield return StartCoroutine(MoveStep(next));
         }
 
-        /// <summary>플레이어에게서 멀어지는 칸을 찾는다(카이팅). 찾으면 true.</summary>
+        /// <summary>플레이어에게서 멀어지는 칸을 찾는다(도망). 찾으면 true.</summary>
         private bool TryFindRetreat(out Vector2Int result)
         {
             int curDist = GridUtils.ChebyshevDistance(GridPosition, player.GridPosition);
