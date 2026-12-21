@@ -1,6 +1,7 @@
 namespace DungeonCore
 {
-    /// <summary>절차적 생성 관련 튜닝 값.</summary>
+    /// <summary>절차적 생성 관련 튜닝 값. DungeonBootstrap 인스펙터에서 조절한다.</summary>
+    [System.Serializable]
     public class GenerationSettings
     {
         public int roomCount = 11; // 배치할 콘텐츠 방 개수 (입구 포함)
