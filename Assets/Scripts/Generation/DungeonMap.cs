@@ -4,38 +4,16 @@ using UnityEngine;
 namespace DungeonCore
 {
     /// <summary>
-    /// 1단계에서는 절차적 생성 없이 고정 크기 방 하나만 사용.
-    /// 나중에 DungeonGenerator가 이 클래스와 같은 형태의 데이터를 만들어내면
-    /// 렌더러/이동 로직은 손댈 필요가 없도록 인터페이스를 맞춰둠.
+    /// 생성이 끝난 한 층의 읽기 전용 지형 데이터 (현재는 걸을 수 있는 칸 집합).
+    /// 이동·시야·경로탐색·렌더링은 모두 이 클래스만 보고, 생성 방식은 몰라도 된다.
     /// </summary>
     public class DungeonMap
     {
         public readonly int width;
         public readonly int height;
-        private readonly HashSet<Vector2Int> walkableTiles = new();
+        private readonly HashSet<Vector2Int> walkableTiles;
 
-        public DungeonMap(int width, int height)
-        {
-            this.width = width;
-            this.height = height;
-
-            // 1단계: 테두리는 벽, 안쪽은 전부 바닥인 단순한 사각형 방
-            for (int x = 0; x < width; x++)
-            {
-                for (int y = 0; y < height; y++)
-                {
-                    bool isEdge = x == 0 || y == 0 || x == width - 1 || y == height - 1;
-                    if (!isEdge)
-                        walkableTiles.Add(new Vector2Int(x, y));
-                }
-            }
-        }
-
-        /// <summary>
-        /// 절차적 생성 결과(DungeonCanvas)를 그대로 받아 DungeonMap을 만드는 생성자.
-        /// 1단계의 고정 방 생성자와 별개로 존재 - PlayerController/MonsterController는
-        /// 어느 쪽으로 만들어졌는지 몰라도 되고, IsWalkable()만 쓰면 됨.
-        /// </summary>
+        /// <summary>생성 결과(DungeonCanvas의 바닥 칸)로 맵을 만든다.</summary>
         public DungeonMap(int width, int height, HashSet<Vector2Int> generatedFloorTiles)
         {
             this.width = width;

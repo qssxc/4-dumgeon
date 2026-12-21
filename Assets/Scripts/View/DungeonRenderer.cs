@@ -32,12 +32,6 @@ namespace DungeonCore
         [SerializeField] private Color doorColor = new Color(0.5f, 0.32f, 0.15f); // 나무문 느낌의 갈색
         [SerializeField] private Color stairsColor = new Color(0.15f, 0.2f, 0.5f); // 계단 - 짙은 남색으로 눈에 띄게
 
-        /// <summary>단순히 걸을 수 있는 타일만 그림 (방 타입 구분 없음).</summary>
-        public void Render(DungeonMap map)
-        {
-            RenderInternal(map, null, null);
-        }
-
         /// <summary>
         /// 방 타입별로 색을 구분하고, 방-통로 경계에 문을 표시해서 그림 -
         /// 입구/출구/보물방 배정과 방-통로 경계가 의도대로 됐는지 눈으로 검증할 수 있음.

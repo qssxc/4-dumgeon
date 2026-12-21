@@ -1,0 +1,94 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace DungeonCore
+{
+    /// <summary>
+    /// 5단계: 최종 결과 조립. 역할에 맞는 Room 인스턴스를 만들고, 연결마다 문 위치를 계산하고,
+    /// 캔버스에 방과 문을 그려 DungeonMap으로 굳힌다. 난수를 쓰지 않는다.
+    /// </summary>
+    internal static class BuildStage
+    {
+        public static GeneratedDungeon Build(RoomLayout layout, RoomRoles roles, Vector2Int mapSize)
+        {
+            var rooms = new Room[layout.Count];
+            for (int i = 0; i < layout.Count; i++)
+                rooms[i] = CreateRoom(layout, roles, i);
+
+            // 문 위치 (실제 겹치는 구간의 중앙)
+            var doorPositions = new List<Vector2Int>();
+            var doorsByRoom = new List<Vector2Int>[rooms.Length];
+            for (int i = 0; i < rooms.Length; i++) doorsByRoom[i] = new List<Vector2Int>();
+
+            foreach (var e in layout.Edges)
+            {
+                var doorPos = ComputeDoorPosition(layout.Bounds[e.A], layout.Bounds[e.B]);
+                doorPositions.Add(doorPos);
+                doorsByRoom[e.A].Add(doorPos);
+                doorsByRoom[e.B].Add(doorPos);
+            }
+
+            // 통로 방은 자기 문들을 이어서 그리므로 Paint 전에 문 목록 주입
+            foreach (var i in layout.Tunnels)
+                ((TunnelRoom)rooms[i]).SetConnectedDoors(doorsByRoom[i]);
+
+            var canvas = new DungeonCanvas(mapSize.x, mapSize.y);
+            foreach (var room in rooms)
+                room.Paint(canvas);
+            foreach (var doorPos in doorPositions)
+                canvas.Carve(doorPos);
+
+            return new GeneratedDungeon
+            {
+                Map = new DungeonMap(mapSize.x, mapSize.y, canvas.GetFloorTiles()),
+                Rooms = rooms.ToList(),
+                Entrance = (EntranceRoom)rooms[roles.Entrance],
+                Exit = (ExitRoom)rooms[roles.Exit],
+                DoorPositions = doorPositions,
+            };
+        }
+
+        private static Room CreateRoom(RoomLayout layout, RoomRoles roles, int i)
+        {
+            var bounds = layout.Bounds[i];
+            if (layout.Tunnels.Contains(i)) return new TunnelRoom(bounds);
+            if (i == roles.Entrance) return new EntranceRoom(bounds);
+            if (i == roles.Exit) return new ExitRoom(bounds);
+            if (i == roles.Treasure) return new TreasureRoom(bounds);
+            return new StandardRoom(bounds);
+        }
+
+        /// <summary>
+        /// 벽 1칸을 사이에 둔 두 방의 문 위치. 실제 겹치는 구간의 중앙을 쓰므로
+        /// 방 크기가 서로 달라도 항상 두 방 모두에 맞닿는 벽 칸이 나온다.
+        /// </summary>
+        internal static Vector2Int ComputeDoorPosition(RectInt a, RectInt b)
+        {
+            if (b.xMin > a.xMax) // b가 오른쪽
+            {
+                int yMin = Mathf.Max(a.yMin, b.yMin), yMax = Mathf.Min(a.yMax, b.yMax);
+                int y = Mathf.Clamp((yMin + yMax - 1) / 2, yMin, yMax - 1);
+                return new Vector2Int(a.xMax, y);
+            }
+            if (a.xMin > b.xMax) // b가 왼쪽
+            {
+                int yMin = Mathf.Max(a.yMin, b.yMin), yMax = Mathf.Min(a.yMax, b.yMax);
+                int y = Mathf.Clamp((yMin + yMax - 1) / 2, yMin, yMax - 1);
+                return new Vector2Int(b.xMax, y);
+            }
+            if (b.yMin > a.yMax) // b가 위
+            {
+                int xMin = Mathf.Max(a.xMin, b.xMin), xMax = Mathf.Min(a.xMax, b.xMax);
+                int x = Mathf.Clamp((xMin + xMax - 1) / 2, xMin, xMax - 1);
+                return new Vector2Int(x, a.yMax);
+            }
+            // b가 아래
+            {
+                int xMin = Mathf.Max(a.xMin, b.xMin), xMax = Mathf.Min(a.xMax, b.xMax);
+                int x = Mathf.Clamp((xMin + xMax - 1) / 2, xMin, xMax - 1);
+                return new Vector2Int(x, b.yMax);
+            }
+        }
+    }
+}

@@ -4,7 +4,7 @@ using UnityEngine;
 namespace DungeonCore
 {
     /// <summary>
-    /// 방 하나의 추상 표현. BSP가 넘겨준 영역(bounds) 안에서
+    /// 방 하나의 추상 표현. 생성기(LayoutStage)가 배정한 영역(bounds) 안에서
     /// 실제로 어떤 모양을 그릴지는 서브클래스가 각자 책임진다.
     /// 이렇게 분리하면 "보물방은 항상 기둥이 있다" 같은 일관성을
     /// 타입 단위로 보장할 수 있다.
@@ -12,7 +12,6 @@ namespace DungeonCore
     public abstract class Room
     {
         public RectInt Bounds { get; }
-        public List<Vector2Int> ConnectionPoints { get; } = new(); // 통로가 붙는 위치(문)
 
         protected Room(RectInt bounds)
         {
