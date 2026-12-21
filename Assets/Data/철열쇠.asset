@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e69bdb62140146c884ac5965273fe13e, type: 3}
+  m_Name: "철열쇠"
+  m_EditorClassIdentifier: Assembly-CSharp::DungeonCore.KeyData
+  itemName: "철 열쇠"
+  description: "이 층의 잠긴 문 하나를 연다. 다른 층에서는 쓸모가 없다."
+  itemType: 8
+  icon: {fileID: 0}
+  stackable: 1
+  maxStack: 9
+  throwable: 0
+  identifiedByDefault: 1
+  appearanceGroup: 

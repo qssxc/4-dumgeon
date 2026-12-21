@@ -9,6 +9,8 @@ namespace DungeonCore
 
         public ExitRoom(RectInt bounds) : base(bounds) { }
 
+        public override RoomCategory Category => RoomCategory.Exit;
+
         public override void Paint(DungeonCanvas canvas)
         {
             canvas.CarveRect(Bounds);

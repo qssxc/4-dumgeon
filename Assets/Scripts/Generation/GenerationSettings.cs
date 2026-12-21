@@ -1,6 +1,7 @@
 namespace DungeonCore
 {
-    /// <summary>절차적 생성 관련 튜닝 값.</summary>
+    /// <summary>절차적 생성 관련 튜닝 값. DungeonBootstrap 인스펙터에서 조절한다.</summary>
+    [System.Serializable]
     public class GenerationSettings
     {
         public int roomCount = 11; // 배치할 콘텐츠 방 개수 (입구 포함)
@@ -19,6 +20,9 @@ namespace DungeonCore
         public float extraLoopChance = 0.3f; // 기하학적으로 붙어있지만 안 이어진 방을 추가 연결할 확률
 
         [UnityEngine.Range(0f, 1f)]
-        public float treasureRoomChance = 0.5f; // 층당 보물방이 생길 확률 (0~1개 목표)
+        public float treasureRoomChance = 0.5f; // 층당 보물방(TreasureRoomType)이 생길 확률 (0~1개 목표)
+
+        [UnityEngine.Range(0f, 1f)]
+        public float vaultRoomChance = 0.35f; // 2층부터 층당 금고방(VaultRoomType, 잠긴 방)이 생길 확률
     }
 }

@@ -11,12 +11,16 @@ namespace DungeonCore
     {
         public EntranceRoom(RectInt bounds) : base(bounds) { }
 
+        public override RoomCategory Category => RoomCategory.Entrance;
+        public override bool AllowsMonsters => false; // 입구방은 항상 안전지대
+        public override bool AllowsTraps => false;
+
         public override void Paint(DungeonCanvas canvas)
         {
             canvas.CarveRect(Bounds);
         }
 
-        public override List<Vector2Int> GetContentSpawnPoints(int count)
+        public override List<Vector2Int> GetContentSpawnPoints(int count, DungeonRandom rng)
         {
             return new List<Vector2Int>(); // 입구방은 항상 안전지대
         }

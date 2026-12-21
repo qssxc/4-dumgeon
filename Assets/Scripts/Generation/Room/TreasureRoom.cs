@@ -11,6 +11,9 @@ namespace DungeonCore
     {
         public TreasureRoom(RectInt bounds) : base(bounds) { }
 
+        public override RoomCategory Category => RoomCategory.Special;
+        public override bool GuaranteesItem => true;
+
         public override void Paint(DungeonCanvas canvas)
         {
             for (int x = Bounds.xMin; x < Bounds.xMax; x++)
@@ -36,7 +39,7 @@ namespace DungeonCore
             return (nearLeft || nearRight) && (nearBottom || nearTop);
         }
 
-        public override List<Vector2Int> GetContentSpawnPoints(int count)
+        public override List<Vector2Int> GetContentSpawnPoints(int count, DungeonRandom rng)
         {
             // 보물방 규칙: 항상 중앙에 딱 하나만 (보물이 여러 개 흩어져 있지 않게)
             return new List<Vector2Int> { Center };

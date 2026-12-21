@@ -52,6 +52,14 @@ namespace DungeonCore
             if (item.quantity <= 0) items.Remove(item);
         }
 
+        /// <summary>조건에 맞는 아이템을 전부 꺼낸다. 꺼낸 개수(수량 합)를 반환.</summary>
+        public int RemoveAll(System.Predicate<ItemInstance> match)
+        {
+            int count = items.Where(i => match(i)).Sum(i => i.quantity);
+            items.RemoveAll(match);
+            return count;
+        }
+
         private bool CanStackWith(ItemInstance a, ItemInstance b)
         {
             return a.data == b.data && a.quantity < a.data.maxStack;

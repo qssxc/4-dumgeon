@@ -11,7 +11,8 @@ namespace DungeonCore
         Scroll,
         Wand,
         Food,
-        Misc
+        Misc,
+        Key, // 잠긴 문을 여는 열쇠 (KeyData). 기존 에셋 값이 바뀌지 않도록 맨 뒤에 추가
     }
 
     /// <summary>

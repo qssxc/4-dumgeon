@@ -58,6 +58,7 @@ namespace DungeonCore
                 ItemType.Scroll => new Color(0.9f, 0.85f, 0.6f),
                 ItemType.Wand => new Color(0.3f, 0.6f, 0.9f),
                 ItemType.Food => new Color(0.9f, 0.6f, 0.2f),
+                ItemType.Key => new Color(0.6f, 0.85f, 0.95f),
                 _ => Color.white,
             };
         }

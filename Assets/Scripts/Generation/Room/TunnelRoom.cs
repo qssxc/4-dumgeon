@@ -18,6 +18,8 @@ namespace DungeonCore
 
         public TunnelRoom(RectInt bounds) : base(bounds) { }
 
+        public override RoomCategory Category => RoomCategory.Tunnel;
+
         /// <summary>이 방과 맞닿은 문 위치들을 등록. Paint() 전에 반드시 호출해야 함.</summary>
         public void SetConnectedDoors(IEnumerable<Vector2Int> doorPositions)
         {
@@ -83,7 +85,7 @@ namespace DungeonCore
             }
         }
 
-        public override List<Vector2Int> GetContentSpawnPoints(int count)
+        public override List<Vector2Int> GetContentSpawnPoints(int count, DungeonRandom rng)
         {
             return new List<Vector2Int>(); // 통로 방에는 몬스터/아이템을 두지 않음
         }

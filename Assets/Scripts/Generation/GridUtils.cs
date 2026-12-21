@@ -77,10 +77,11 @@ namespace DungeonCore
         }
 
         /// <summary>
-        /// from -> to 사이에 벽이 없는지(직선 시야가 트였는지) 검사.
-        /// Bresenham 직선으로 중간 칸들을 훑어 하나라도 막혀 있으면 false.
-        /// 양 끝 칸(몬스터 위치, 플레이어 위치)은 검사에서 제외한다.
-        /// 원거리 몬스터가 "쏠 수 있는지" 판단할 때 사용.
+        /// from -> to 사이에 시야를 가리는 칸(벽, 문)이 없는지 검사.
+        /// Bresenham 직선으로 중간 칸들을 훑어 하나라도 가리면 false.
+        /// 양 끝 칸(몬스터 위치, 플레이어 위치)은 검사에서 제외한다 - 그래서 문 칸은 보이지만
+        /// 문 너머는 안 보이고, 문 위에 서 있으면 양쪽이 다 보인다.
+        /// 시야(FogOfWar), 함정 탐지, 원거리 몬스터의 사격 판정에 사용.
         /// </summary>
         public static bool HasLineOfSight(DungeonMap map, Vector2Int from, Vector2Int to)
         {
@@ -103,8 +104,8 @@ namespace DungeonCore
                 if (e2 < dx) { err += dx; y += sy; }
 
                 if (x == x1 && y == y1) break; // 도착 칸은 검사 안 함
-                if (!map.IsWalkable(new Vector2Int(x, y)))
-                    return false; // 중간에 벽이 있으면 시야 막힘
+                if (map.BlocksSight(new Vector2Int(x, y)))
+                    return false; // 중간에 벽이나 문이 있으면 시야 막힘
             }
             return true;
         }

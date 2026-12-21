@@ -27,16 +27,10 @@ namespace DungeonCore
         [Header("디버그: 방 타입별 색 구분 (생성 검증용)")]
         [SerializeField] private Color entranceColor = new Color(0.3f, 0.9f, 0.3f);
         [SerializeField] private Color exitColor = new Color(0.9f, 0.3f, 0.3f);
-        [SerializeField] private Color treasureColor = new Color(0.95f, 0.85f, 0.2f);
+        [SerializeField] private Color specialColor = new Color(0.95f, 0.85f, 0.2f); // 보물방 등 특수방
         [SerializeField] private Color tunnelColor = new Color(0.4f, 0.4f, 0.48f); // 통로 - 일반 방보다 살짝 어둡게
         [SerializeField] private Color doorColor = new Color(0.5f, 0.32f, 0.15f); // 나무문 느낌의 갈색
         [SerializeField] private Color stairsColor = new Color(0.15f, 0.2f, 0.5f); // 계단 - 짙은 남색으로 눈에 띄게
-
-        /// <summary>단순히 걸을 수 있는 타일만 그림 (방 타입 구분 없음).</summary>
-        public void Render(DungeonMap map)
-        {
-            RenderInternal(map, null, null);
-        }
 
         /// <summary>
         /// 방 타입별로 색을 구분하고, 방-통로 경계에 문을 표시해서 그림 -
@@ -44,14 +38,14 @@ namespace DungeonCore
         /// </summary>
         public void Render(GeneratedDungeon dungeon)
         {
-            RenderInternal(dungeon.Map, dungeon.Rooms, dungeon.DoorPositions);
+            RenderInternal(dungeon.Map, dungeon.Rooms, dungeon.Doors);
 
             // 계단은 출구 방 전체가 아니라 정확히 상호작용 가능한 그 한 칸에만 표시
             var sprite = SpriteUtils.GetSharedWhiteSquare();
             CreateTileQuad(dungeon.Exit.StairsPosition, sprite, stairsColor, sortingOrder: 2, name: "Stairs");
         }
 
-        private void RenderInternal(DungeonMap map, List<Room> rooms, List<Vector2Int> doorPositions)
+        private void RenderInternal(DungeonMap map, List<Room> rooms, List<Door> doors)
         {
             var sprite = SpriteUtils.GetSharedWhiteSquare();
 
@@ -68,13 +62,15 @@ namespace DungeonCore
                     for (int y = room.Bounds.yMin; y < room.Bounds.yMax; y++)
                     {
                         var pos = new Vector2Int(x, y);
-                        if (map.IsWalkable(pos))
+                        if (map.IsFloor(pos))
                             roomTileColor[pos] = c;
                     }
                 }
             }
 
-            foreach (var tile in map.GetAllWalkableTiles())
+            // 바닥/벽은 지형(IsFloor) 기준 - 잠긴 문 같은 막힌 칸도 바닥으로 그리고,
+            // 그 위의 모습은 막은 쪽(예: 잠긴 문 오브젝트)이 따로 그린다.
+            foreach (var tile in map.GetAllFloorTiles())
             {
                 Color color = roomTileColor.TryGetValue(tile, out var c) ? c : floorColor;
                 CreateTileQuad(tile, sprite, color, sortingOrder: 0, name: "Floor");
@@ -82,12 +78,12 @@ namespace DungeonCore
 
             // 바닥 타일 하나하나의 인접이 바닥이 아니면 그 자리에 벽을 그림
             var wallPositions = new HashSet<Vector2Int>();
-            foreach (var tile in map.GetAllWalkableTiles())
+            foreach (var tile in map.GetAllFloorTiles())
             {
                 foreach (var dir in GridUtils.Directions8)
                 {
                     var neighbor = tile + dir;
-                    if (!map.IsWalkable(neighbor))
+                    if (!map.IsFloor(neighbor))
                         wallPositions.Add(neighbor);
                 }
             }
@@ -96,21 +92,21 @@ namespace DungeonCore
                 CreateTileQuad(wallPos, sprite, wallColor, sortingOrder: -1, name: "Wall");
 
             // 문은 바닥 위에 덧그림 (방-통로 경계를 시각적으로 명확히 구분)
-            if (doorPositions != null)
+            if (doors != null)
             {
-                foreach (var doorPos in doorPositions)
-                    CreateTileQuad(doorPos, sprite, doorColor, sortingOrder: 1, name: "Door");
+                foreach (var door in doors)
+                    CreateTileQuad(door.Position, sprite, doorColor, sortingOrder: 1, name: "Door");
             }
         }
 
-        private Color GetRoomDebugColor(Room room)
+        private Color GetRoomDebugColor(Room room) => room.Category switch
         {
-            if (room is EntranceRoom) return entranceColor;
-            if (room is ExitRoom) return exitColor;
-            if (room is TreasureRoom) return treasureColor;
-            if (room is TunnelRoom) return tunnelColor;
-            return floorColor;
-        }
+            RoomCategory.Entrance => entranceColor,
+            RoomCategory.Exit => exitColor,
+            RoomCategory.Special => specialColor,
+            RoomCategory.Tunnel => tunnelColor,
+            _ => floorColor,
+        };
 
         private void CreateTileQuad(Vector2Int gridPos, Sprite sprite, Color color, int sortingOrder, string name)
         {
