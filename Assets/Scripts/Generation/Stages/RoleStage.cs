@@ -4,8 +4,8 @@ using System.Linq;
 namespace DungeonCore
 {
     /// <summary>
-    /// 3단계: 방 역할 지정. 입구는 LayoutStage가 정한 방, 출구는 연결 그래프에서
-    /// 입구로부터 가장 먼 콘텐츠 방, 특수방은 특수방 목록의 각 종류가 조건에 맞는 콘텐츠 방에서 고른다.
+    /// 2단계: 방 역할 지정 (루프 연결 전, 연결 구조가 트리일 때). 입구는 LayoutStage가 정한 방,
+    /// 출구는 입구로부터 가장 먼 콘텐츠 방, 특수방은 특수방 목록의 각 종류가 조건에 맞는 콘텐츠 방에서 고른다.
     /// </summary>
     internal static class RoleStage
     {

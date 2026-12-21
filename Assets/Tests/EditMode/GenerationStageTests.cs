@@ -223,6 +223,14 @@ namespace DungeonCore.Tests
         }
 
         [Test]
+        public void LoopStage_SkipsNoLoopRooms()
+        {
+            var layout = MakeLoopLayout();
+            LoopStage.Apply(layout, 1f, new DungeonRandom(0), new HashSet<int> { 2 });
+            Assert.AreEqual(1, layout.Edges.Count, "2번 방은 루프 제외라 0-2 연결이 생기면 안 됨");
+        }
+
+        [Test]
         public void LoopStage_AddsNothing_WhenChanceIsZero()
         {
             var layout = MakeLoopLayout();

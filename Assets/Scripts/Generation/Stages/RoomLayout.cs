@@ -47,5 +47,14 @@ namespace DungeonCore
 
         /// <summary>방 인덱스 -> 그 방에 배정된 특수방 종류.</summary>
         public readonly Dictionary<int, SpecialRoomType> Special = new();
+
+        /// <summary>LoopStage가 연결을 추가하면 안 되는 방 (AllowLoops=false인 특수방).</summary>
+        public HashSet<int> RoomsWithoutLoops()
+        {
+            var set = new HashSet<int>();
+            foreach (var kv in Special)
+                if (!kv.Value.AllowLoops) set.Add(kv.Key);
+            return set;
+        }
     }
 }

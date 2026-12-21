@@ -4,22 +4,25 @@ using UnityEngine;
 namespace DungeonCore
 {
     /// <summary>
-    /// 2단계: 루프 연결. 벽 1칸을 사이에 두고 맞닿았지만 아직 안 이어진 콘텐츠 방 쌍을
-    /// 확률적으로 추가 연결한다. 통로 방은 문이 2개(체인 앞뒤)로 고정이므로 제외.
+    /// 3단계: 루프 연결. 벽 1칸을 사이에 두고 맞닿았지만 아직 안 이어진 콘텐츠 방 쌍을
+    /// 확률적으로 추가 연결한다. 통로 방은 문이 2개(체인 앞뒤)로 고정이므로 제외하고,
+    /// noLoops에 든 방(AllowLoops=false인 특수방)도 제외한다.
     /// </summary>
     internal static class LoopStage
     {
-        public static void Apply(RoomLayout layout, float extraLoopChance, DungeonRandom rng)
+        public static void Apply(RoomLayout layout, float extraLoopChance, DungeonRandom rng, ISet<int> noLoops = null)
         {
+            bool Excluded(int i) => layout.Tunnels.Contains(i) || (noLoops != null && noLoops.Contains(i));
+
             var existing = new HashSet<(int, int)>();
             foreach (var e in layout.Edges) existing.Add(Canonical(e.A, e.B));
 
             for (int i = 0; i < layout.Count; i++)
             {
-                if (layout.Tunnels.Contains(i)) continue;
+                if (Excluded(i)) continue;
                 for (int j = i + 1; j < layout.Count; j++)
                 {
-                    if (layout.Tunnels.Contains(j)) continue;
+                    if (Excluded(j)) continue;
 
                     var key = Canonical(i, j);
                     if (existing.Contains(key)) continue;

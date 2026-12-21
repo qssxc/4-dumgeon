@@ -30,14 +30,19 @@ namespace DungeonCore.Tests
             private readonly System.Func<RoomCandidate, bool> fits;
             public readonly List<RoomCandidate> Seen = new();
 
-            public ShrineRoomType(float chance = 1f, int minDepth = 1, System.Func<RoomCandidate, bool> fits = null)
+            private readonly bool allowLoops;
+
+            public ShrineRoomType(float chance = 1f, int minDepth = 1, System.Func<RoomCandidate, bool> fits = null,
+                                  bool allowLoops = true)
                 : base(chance)
             {
                 this.minDepth = minDepth;
                 this.fits = fits;
+                this.allowLoops = allowLoops;
             }
 
             public override int MinDepth => minDepth;
+            public override bool AllowLoops => allowLoops;
 
             public override bool Fits(RoomCandidate c)
             {
@@ -148,6 +153,44 @@ namespace DungeonCore.Tests
                 Assert.IsFalse(plan.Traps.Any(shrine.Bounds.Contains), $"seed {seed}: 특수방 안에 함정");
                 Assert.IsTrue(plan.Items.Any(shrine.Bounds.Contains), $"seed {seed}: 특수방에 확정 아이템 없음");
             }
+        }
+
+        [Test]
+        public void DeadEndSpecialRoom_KeepsSingleDoor_WhenLoopsDisallowed()
+        {
+            // 금고방처럼 "막다른 방에만, 루프 금지"인 특수방은 최종 던전에서도 문이 정확히 1개
+            var settings = new GenerationSettings { extraLoopChance = 1f }; // 붙일 수 있는 루프는 전부 붙임
+            var generator = new DungeonGenerator(new SpecialRoomType[]
+            {
+                new ShrineRoomType(fits: c => c.DoorCount == 1, allowLoops: false),
+            });
+
+            int placed = 0;
+            for (int seed = 0; seed < 50; seed++)
+            {
+                var d = generator.Generate(settings, seed, depth: 1);
+                var vault = d.Rooms.OfType<ShrineRoom>().SingleOrDefault();
+                if (vault == null) continue; // 이번 층엔 막다른 후보가 없었음
+                placed++;
+                Assert.AreEqual(1, d.Doors.Count(door => door.Connects(vault)), $"seed {seed}: 금고방 문 개수");
+            }
+            Assert.Greater(placed, 40, $"막다른 방이 너무 드묾: 50층 중 {placed}층에만 배치");
+        }
+
+        [Test]
+        public void DeadEndSpecialRoom_CanGainDoors_WhenLoopsAllowed()
+        {
+            // 대조군: 루프를 허용하면 문이 늘어나는 경우가 생긴다 (AllowLoops가 실제로 효과가 있음)
+            var settings = new GenerationSettings { extraLoopChance = 1f };
+            var generator = new DungeonGenerator(new SpecialRoomType[]
+            {
+                new ShrineRoomType(fits: c => c.DoorCount == 1, allowLoops: true),
+            });
+
+            bool gained = Enumerable.Range(0, 50)
+                .Select(seed => generator.Generate(settings, seed, depth: 1))
+                .Any(d => d.Rooms.OfType<ShrineRoom>().Any(v => d.Doors.Count(door => door.Connects(v)) > 1));
+            Assert.IsTrue(gained);
         }
 
         [Test]

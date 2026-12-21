@@ -6,7 +6,7 @@ namespace DungeonCore
     public readonly struct RoomCandidate
     {
         public readonly RectInt Bounds;
-        public readonly int DoorCount;            // 연결된 문 개수 (1이면 막다른 방)
+        public readonly int DoorCount;            // 루프 연결 전 문 개수 (1이면 막다른 방)
         public readonly int DistanceFromEntrance; // 입구에서 문을 몇 번 지나야 하는지 (-1이면 닿지 않음)
 
         public RoomCandidate(RectInt bounds, int doorCount, int distanceFromEntrance)
@@ -36,6 +36,12 @@ namespace DungeonCore
         {
             Chance = chance;
         }
+
+        /// <summary>
+        /// false면 루프 연결을 받지 않아 배치 당시 문 개수가 최종 문 개수가 된다.
+        /// 예: 막다른 방(DoorCount == 1)에만 놓이는 금고방은 false로 둬야 문이 하나로 유지된다.
+        /// </summary>
+        public virtual bool AllowLoops => true;
 
         /// <summary>이 방을 특수방으로 쓸 수 있는지 (크기, 문 개수, 거리 등). 기본은 어디든 가능.</summary>
         public virtual bool Fits(RoomCandidate candidate) => true;

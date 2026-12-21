@@ -84,9 +84,9 @@ namespace DungeonCore.Tests
             Assert.AreEqual(50, runs.Distinct().Count(), "다른 판의 1층끼리 seed가 겹침");
         }
 
-        [TestCase(1, ExpectedResult = "78de248d0b0fb38b")]
-        [TestCase(42, ExpectedResult = "50555da650772825")]
-        [TestCase(2024, ExpectedResult = "be0ca9eacf44dbe1")]
+        [TestCase(1, ExpectedResult = "4da1c5e36eca0c10")]
+        [TestCase(42, ExpectedResult = "c45520e8987e33e2")]
+        [TestCase(2024, ExpectedResult = "445243e28c6a6b73")]
         public string Seed_ProducesKnownLayout(int seed)
         {
             // 생성 결과가 바뀌면 실패한다. RNG 소비 순서를 의도적으로 바꾼 경우에만 값을 갱신할 것.
