@@ -21,5 +21,8 @@ namespace DungeonCore
 
         [UnityEngine.Range(0f, 1f)]
         public float treasureRoomChance = 0.5f; // 층당 보물방(TreasureRoomType)이 생길 확률 (0~1개 목표)
+
+        [UnityEngine.Range(0f, 1f)]
+        public float vaultRoomChance = 0.35f; // 2층부터 층당 금고방(VaultRoomType, 잠긴 방)이 생길 확률
     }
 }

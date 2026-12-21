@@ -9,7 +9,7 @@ namespace DungeonCore
         Entrance,
         Exit,
         Tunnel,
-        Special, // 보물방 등 RoleStage가 SpecialRoomType으로 지정하는 방
+        Special, // 보물방·금고방 등 RoleStage가 SpecialRoomType으로 지정하는 방
     }
 
     /// <summary>
@@ -33,6 +33,12 @@ namespace DungeonCore
 
         /// <summary>true면 아이템이 확률 판정 없이 반드시 놓인다 (위치는 GetContentSpawnPoints).</summary>
         public virtual bool GuaranteesItem => false;
+
+        /// <summary>
+        /// 이 방에 아이템이 놓이게 됐을 때 몇 개를 놓을지. 기본 1개이며 난수를 쓰지 않는다
+        /// (난수를 쓰는 방만 스폰 난수열이 달라지도록).
+        /// </summary>
+        public virtual int RollItemCount(DungeonRandom rng) => 1;
 
         protected Room(RectInt bounds)
         {

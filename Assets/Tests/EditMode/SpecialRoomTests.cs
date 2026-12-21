@@ -305,10 +305,68 @@ namespace DungeonCore.Tests
         }
 
         [Test]
+        public void DefaultCatalog_HasVaultAsLockedRoomFromDepthTwo()
+        {
+            var catalog = SpecialRoomCatalog.CreateDefault(new GenerationSettings { vaultRoomChance = 0.42f });
+            var vault = catalog.OfType<VaultRoomType>().Single();
+            Assert.AreEqual(0.42f, vault.Chance);
+            Assert.AreEqual(2, vault.MinDepth);
+            Assert.IsTrue(vault.Locked);
+            Assert.IsFalse(vault.Fits(new RoomCandidate(new RectInt(0, 0, 3, 3), 1, 2)), "안쪽이 1칸뿐인 방은 제외");
+            Assert.IsTrue(vault.Fits(new RoomCandidate(new RectInt(0, 0, 5, 5), 1, 2)));
+            Assert.IsInstanceOf<TreasureRoomType>(catalog[0], "기존 항목 뒤에 추가돼야 기존 seed의 던전이 유지됨");
+        }
+
+        [Test]
+        public void Vault_NeverAppearsOnFirstFloor()
+        {
+            var settings = new GenerationSettings { vaultRoomChance = 1f };
+            for (int seed = 0; seed < 50; seed++)
+            {
+                var d = new DungeonGenerator().Generate(settings, seed, depth: 1);
+                Assert.IsFalse(d.Rooms.OfType<VaultRoom>().Any(), $"seed {seed}");
+                Assert.IsEmpty(d.LockedDoors, $"seed {seed}");
+            }
+        }
+
+        [Test]
+        public void Vault_IsLockedAndHoldsTwoToThreeItems_WithNoMonstersTrapsOrFood()
+        {
+            var settings = new GenerationSettings { vaultRoomChance = 1f };
+            var rules = new SpawnRules
+            {
+                MonsterCount = 40, TrapCount = 10, FoodCount = 3, ItemChancePerRoom = 0.35f, EntranceSafeRadius = 4,
+            };
+
+            int vaults = 0;
+            for (int seed = 0; seed < 100; seed++)
+            {
+                var d = new DungeonGenerator().Generate(settings, seed, depth: 3);
+                var vault = d.Rooms.OfType<VaultRoom>().SingleOrDefault();
+                if (vault == null) continue; // 막다른 후보가 없었음
+                vaults++;
+
+                Assert.AreEqual(1, d.LockedDoors.Count, $"seed {seed}");
+                Assert.AreSame(vault, d.LockedDoors[0].Guards, $"seed {seed}");
+
+                var plan = SpawnPlanner.Plan(d, rules, new DungeonRandom(seed));
+                bool In(Vector2Int t) => vault.Bounds.Contains(t);
+                int items = plan.Items.Count(In);
+                Assert.That(items, Is.InRange(2, 3), $"seed {seed}: 금고방 아이템");
+                Assert.IsFalse(plan.Monsters.Any(In), $"seed {seed}: 금고방 몬스터");
+                Assert.IsFalse(plan.Traps.Any(In), $"seed {seed}: 금고방 함정");
+                Assert.IsFalse(plan.Food.Any(In), $"seed {seed}: 금고방 음식");
+                Assert.AreEqual(1, plan.Keys.Count, $"seed {seed}: 열쇠");
+                Assert.IsFalse(In(plan.Keys[0]), $"seed {seed}: 금고방 안의 열쇠");
+            }
+            Assert.Greater(vaults, 80, $"금고방이 너무 드묾: 100층 중 {vaults}층");
+        }
+
+        [Test]
         public void DefaultCatalog_ContainsTreasureRoomWithSettingsChance()
         {
             var catalog = SpecialRoomCatalog.CreateDefault(new GenerationSettings { treasureRoomChance = 0.25f });
-            Assert.AreEqual(1, catalog.Count);
+            Assert.AreEqual(2, catalog.Count); // 보물방, 금고방
             Assert.IsInstanceOf<TreasureRoomType>(catalog[0]);
             Assert.AreEqual(0.25f, catalog[0].Chance);
         }
