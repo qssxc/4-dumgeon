@@ -292,7 +292,7 @@ namespace DungeonCore
         private void GenerateLevel()
         {
             var generator = new DungeonGenerator();
-            GeneratedDungeon dungeon = generator.Generate(settings, DungeonGenerator.FloorSeed(runSeed, currentDepth));
+            GeneratedDungeon dungeon = generator.Generate(settings, DungeonGenerator.FloorSeed(runSeed, currentDepth), currentDepth);
             currentMap = dungeon.Map;
 
             // 이전 층 정리 (렌더러 오브젝트 + 몬스터 + 아이템 + 함정 전부)

@@ -17,14 +17,14 @@ namespace DungeonCore
                 rooms[i] = CreateRoom(layout, roles, i);
 
             // 문 위치 (실제 겹치는 구간의 중앙)
-            var doorPositions = new List<Vector2Int>();
+            var doors = new List<Door>();
             var doorsByRoom = new List<Vector2Int>[rooms.Length];
             for (int i = 0; i < rooms.Length; i++) doorsByRoom[i] = new List<Vector2Int>();
 
             foreach (var e in layout.Edges)
             {
                 var doorPos = ComputeDoorPosition(layout.Bounds[e.A], layout.Bounds[e.B]);
-                doorPositions.Add(doorPos);
+                doors.Add(new Door(doorPos, rooms[e.A], rooms[e.B]));
                 doorsByRoom[e.A].Add(doorPos);
                 doorsByRoom[e.B].Add(doorPos);
             }
@@ -36,8 +36,8 @@ namespace DungeonCore
             var canvas = new DungeonCanvas(mapSize.x, mapSize.y);
             foreach (var room in rooms)
                 room.Paint(canvas);
-            foreach (var doorPos in doorPositions)
-                canvas.Carve(doorPos);
+            foreach (var door in doors)
+                canvas.Carve(door.Position);
 
             return new GeneratedDungeon
             {
@@ -45,7 +45,7 @@ namespace DungeonCore
                 Rooms = rooms.ToList(),
                 Entrance = (EntranceRoom)rooms[roles.Entrance],
                 Exit = (ExitRoom)rooms[roles.Exit],
-                DoorPositions = doorPositions,
+                Doors = doors,
             };
         }
 

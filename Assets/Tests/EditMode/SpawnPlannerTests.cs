@@ -82,7 +82,7 @@ namespace DungeonCore.Tests
             var settings = new GenerationSettings { roomCount = 4 };
             for (int seed = 0; seed < 5; seed++)
             {
-                var map = new DungeonGenerator().Generate(settings, seed).Map;
+                var map = new DungeonGenerator().Generate(settings, seed, depth: 1).Map;
                 var tiles = map.GetAllWalkableTiles().ToList();
 
                 var expected = new HashSet<Vector2Int>();
@@ -118,7 +118,7 @@ namespace DungeonCore.Tests
             samples = new List<(int, GeneratedDungeon, SpawnPlan)>();
             for (int seed = 0; seed < SeedCount; seed++)
             {
-                var d = new DungeonGenerator().Generate(settings, seed);
+                var d = new DungeonGenerator().Generate(settings, seed, depth: 1);
                 samples.Add((seed, d, SpawnPlanner.Plan(d, Rules, new DungeonRandom(seed))));
             }
         }
@@ -150,7 +150,7 @@ namespace DungeonCore.Tests
         public void SameSeed_ProducesSamePlan()
         {
             var settings = new GenerationSettings();
-            var d = new DungeonGenerator().Generate(settings, 5);
+            var d = new DungeonGenerator().Generate(settings, 5, depth: 1);
             var a = SpawnPlanner.Plan(d, Rules, new DungeonRandom(9));
             var b = SpawnPlanner.Plan(d, Rules, new DungeonRandom(9));
             CollectionAssert.AreEqual(a.Monsters, b.Monsters);
@@ -227,7 +227,7 @@ namespace DungeonCore.Tests
                 var common = CheckCommon(d, plan.Traps, "함정");
                 if (common != null) return common;
                 if (plan.Traps.Any(t => InSafeZone(d, t))) return "함정이 입구 안전지대에 있음";
-                if (plan.Traps.Any(d.DoorPositions.Contains)) return "함정이 문 위";
+                if (plan.Traps.Any(t => d.Doors.Any(door => door.Position == t))) return "함정이 문 위";
                 var others = new HashSet<Vector2Int>(plan.Monsters.Concat(plan.Items).Concat(plan.Food));
                 if (plan.Traps.Any(others.Contains)) return "함정이 다른 스폰과 겹침";
                 return null;

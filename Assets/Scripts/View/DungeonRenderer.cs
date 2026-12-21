@@ -38,14 +38,14 @@ namespace DungeonCore
         /// </summary>
         public void Render(GeneratedDungeon dungeon)
         {
-            RenderInternal(dungeon.Map, dungeon.Rooms, dungeon.DoorPositions);
+            RenderInternal(dungeon.Map, dungeon.Rooms, dungeon.Doors);
 
             // 계단은 출구 방 전체가 아니라 정확히 상호작용 가능한 그 한 칸에만 표시
             var sprite = SpriteUtils.GetSharedWhiteSquare();
             CreateTileQuad(dungeon.Exit.StairsPosition, sprite, stairsColor, sortingOrder: 2, name: "Stairs");
         }
 
-        private void RenderInternal(DungeonMap map, List<Room> rooms, List<Vector2Int> doorPositions)
+        private void RenderInternal(DungeonMap map, List<Room> rooms, List<Door> doors)
         {
             var sprite = SpriteUtils.GetSharedWhiteSquare();
 
@@ -90,10 +90,10 @@ namespace DungeonCore
                 CreateTileQuad(wallPos, sprite, wallColor, sortingOrder: -1, name: "Wall");
 
             // 문은 바닥 위에 덧그림 (방-통로 경계를 시각적으로 명확히 구분)
-            if (doorPositions != null)
+            if (doors != null)
             {
-                foreach (var doorPos in doorPositions)
-                    CreateTileQuad(doorPos, sprite, doorColor, sortingOrder: 1, name: "Door");
+                foreach (var door in doors)
+                    CreateTileQuad(door.Position, sprite, doorColor, sortingOrder: 1, name: "Door");
             }
         }
 

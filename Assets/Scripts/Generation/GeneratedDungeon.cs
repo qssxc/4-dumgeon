@@ -10,7 +10,8 @@ namespace DungeonCore
         public List<Room> Rooms;
         public EntranceRoom Entrance;
         public ExitRoom Exit;
-        public List<Vector2Int> DoorPositions = new();
-        public int Seed; // 이 층을 만든 seed - 같은 값으로 다시 생성하면 같은 던전이 나온다
+        public List<Door> Doors = new();
+        public int Seed;  // 이 층을 만든 seed - 같은 값으로 다시 생성하면 같은 던전이 나온다
+        public int Depth; // 몇 층인지 (1부터)
     }
 }

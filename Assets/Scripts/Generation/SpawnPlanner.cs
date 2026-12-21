@@ -73,7 +73,7 @@ namespace DungeonCore
 
             // 4) 함정
             var occupied = new HashSet<Vector2Int>(plan.Monsters.Concat(plan.Items).Concat(plan.Food));
-            var doors = new HashSet<Vector2Int>(dungeon.DoorPositions);
+            var doors = new HashSet<Vector2Int>(dungeon.Doors.Select(d => d.Position));
             var trapCandidates = allTiles
                 .Where(t => !IsSafeZone(t) && t != stairs && !occupied.Contains(t) && !doors.Contains(t))
                 .ToList();

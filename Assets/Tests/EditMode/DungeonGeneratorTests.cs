@@ -32,7 +32,7 @@ namespace DungeonCore.Tests
                 samples.Add((seed, Generate(seed)));
         }
 
-        private GeneratedDungeon Generate(int seed) => new DungeonGenerator().Generate(settings, seed);
+        private GeneratedDungeon Generate(int seed) => new DungeonGenerator().Generate(settings, seed, depth: 1);
 
         /// <summary>모든 샘플에 check를 돌려, 실패한 seed와 사유를 모아 한 번에 보고한다.</summary>
         private void ForEachSample(System.Func<GeneratedDungeon, string> check)
@@ -181,13 +181,15 @@ namespace DungeonCore.Tests
         {
             ForEachSample(d =>
             {
-                foreach (var door in d.DoorPositions)
+                foreach (var x in d.Doors)
                 {
+                    var door = x.Position;
                     if (!d.Map.IsWalkable(door)) return $"문 {door}가 벽";
                     if (d.Rooms.Any(r => r.Bounds.Contains(door))) return $"문 {door}가 방 안에 있음";
 
-                    int touching = d.Rooms.Count(r => Dirs4.Any(dir => r.Bounds.Contains(door + dir)));
-                    if (touching != 2) return $"문 {door}에 맞닿은 방 {touching}개";
+                    var touching = d.Rooms.Where(r => Dirs4.Any(dir => r.Bounds.Contains(door + dir))).ToList();
+                    if (touching.Count != 2) return $"문 {door}에 맞닿은 방 {touching.Count}개";
+                    if (!touching.Contains(x.A) || !touching.Contains(x.B)) return $"문 {door}의 A/B가 실제로 맞닿은 방과 다름";
                 }
                 return null;
             });
@@ -200,7 +202,7 @@ namespace DungeonCore.Tests
             {
                 foreach (var tunnel in d.Rooms.OfType<TunnelRoom>())
                 {
-                    int doors = d.DoorPositions.Count(door => Dirs4.Any(dir => tunnel.Bounds.Contains(door + dir)));
+                    int doors = d.Doors.Count(door => door.Connects(tunnel));
                     if (doors < 2) return $"통로 {tunnel.Bounds}의 문 {doors}개 (막다른 통로)";
                 }
                 return null;
@@ -236,8 +238,8 @@ namespace DungeonCore.Tests
             sb.Append($"map {d.Map.width}x{d.Map.height}\n");
             foreach (var r in d.Rooms)
                 sb.Append($"{r.GetType().Name} {r.Bounds.x},{r.Bounds.y},{r.Bounds.width},{r.Bounds.height}\n");
-            foreach (var door in d.DoorPositions)
-                sb.Append($"door {door.x},{door.y}\n");
+            foreach (var door in d.Doors)
+                sb.Append($"door {door.Position.x},{door.Position.y}\n");
             foreach (var t in d.Map.GetAllWalkableTiles().OrderBy(t => t.x).ThenBy(t => t.y))
                 sb.Append($"{t.x},{t.y};");
             return sb.ToString();

@@ -13,7 +13,8 @@ namespace DungeonCore
     {
         private const int MapMargin = 2;
 
-        public GeneratedDungeon Generate(GenerationSettings settings, int seed)
+        /// <param name="depth">층 번호 (1부터). 특수방의 등장 층 조건 등에 쓰인다.</param>
+        public GeneratedDungeon Generate(GenerationSettings settings, int seed, int depth)
         {
             var rng = new DungeonRandom(seed);
 
@@ -24,6 +25,7 @@ namespace DungeonCore
 
             var dungeon = BuildStage.Build(layout, roles, mapSize);
             dungeon.Seed = seed;
+            dungeon.Depth = depth;
             return dungeon;
         }
 

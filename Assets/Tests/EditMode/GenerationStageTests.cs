@@ -324,7 +324,10 @@ namespace DungeonCore.Tests
             Assert.IsInstanceOf<ExitRoom>(d.Rooms[2]);
             Assert.AreSame(d.Rooms[0], d.Entrance);
             Assert.AreSame(d.Rooms[2], d.Exit);
-            CollectionAssert.AreEqual(new[] { new Vector2Int(7, 3), new Vector2Int(11, 3) }, d.DoorPositions);
+            CollectionAssert.AreEqual(new[] { new Vector2Int(7, 3), new Vector2Int(11, 3) }, d.Doors.Select(x => x.Position));
+            Assert.AreSame(d.Rooms[0], d.Doors[0].A);
+            Assert.AreSame(d.Rooms[1], d.Doors[0].B);
+            Assert.AreSame(d.Rooms[2], d.Doors[1].Other(d.Rooms[1]));
 
             Assert.AreEqual((19, 9), (d.Map.width, d.Map.height));
             // 입구 25 + 출구 25 + 문 2 + 통로 한 줄 3
@@ -345,7 +348,7 @@ namespace DungeonCore.Tests
 
             Assert.IsInstanceOf<TreasureRoom>(d.Rooms[1]);
             Assert.IsInstanceOf<StandardRoom>(d.Rooms[2]);
-            foreach (var door in d.DoorPositions)
+            foreach (var door in d.Doors.Select(x => x.Position))
                 Assert.AreEqual(2, d.Rooms.Count(r => Dirs4.Any(dir => r.Bounds.Contains(door + dir))), $"문 {door}");
         }
     }
