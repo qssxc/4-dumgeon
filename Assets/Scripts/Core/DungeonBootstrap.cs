@@ -20,7 +20,7 @@ namespace DungeonCore
         [Tooltip("스폰 후보 몬스터들. weight로 등장 비율, minDepth로 등장 시작 층을 조절.")]
         [SerializeField] private System.Collections.Generic.List<MonsterSpawnEntry> monsterPool = new();
 
-        /// <summary>몬스터 풀 한 칸. 에셋 + 가중치 + 등장 시작 층.</summary>
+        /// <summary>몬스터 풀 한 칸. 에셋 + 가중치 + 등장 층 범위.</summary>
         [System.Serializable]
         public class MonsterSpawnEntry
         {
@@ -29,6 +29,11 @@ namespace DungeonCore
             public float weight = 1f;
             [Tooltip("이 층 이상에서만 등장. 1이면 1층부터.")]
             public int minDepth = 1;
+            [Tooltip("이 층 이하에서만 등장. 0이면 상한 없음.")]
+            public int maxDepth = 0;
+
+            public bool CanSpawnAt(int depth) =>
+                data != null && weight > 0f && depth >= minDepth && (maxDepth <= 0 || depth <= maxDepth);
         }
 
         [SerializeField] private int monsterCount = 12;
@@ -501,13 +506,13 @@ namespace DungeonCore
 
         /// <summary>
         /// 현재 층(currentDepth)에 등장 가능한 몬스터 중 weight에 비례해 하나를 뽑는다.
-        /// minDepth 조건에 맞는 후보가 하나도 없으면 null.
+        /// minDepth~maxDepth 조건에 맞는 후보가 하나도 없으면 null.
         /// </summary>
         private MonsterData PickMonster()
         {
             float total = 0f;
             foreach (var e in monsterPool)
-                if (e != null && e.data != null && currentDepth >= e.minDepth && e.weight > 0f)
+                if (e != null && e.CanSpawnAt(currentDepth))
                     total += e.weight;
 
             if (total <= 0f) return null;
@@ -515,7 +520,7 @@ namespace DungeonCore
             float roll = Random.value * total;
             foreach (var e in monsterPool)
             {
-                if (e == null || e.data == null || currentDepth < e.minDepth || e.weight <= 0f) continue;
+                if (e == null || !e.CanSpawnAt(currentDepth)) continue;
                 roll -= e.weight;
                 if (roll <= 0f) return e.data;
             }
