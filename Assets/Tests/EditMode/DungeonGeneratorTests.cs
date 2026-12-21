@@ -196,6 +196,23 @@ namespace DungeonCore.Tests
         }
 
         [Test]
+        public void Doors_BlockSightButStayWalkable()
+        {
+            for (int seed = 0; seed < 100; seed++)
+            {
+                var d = Generate(seed);
+                foreach (var door in d.Doors)
+                {
+                    Assert.IsTrue(d.Map.IsWalkable(door.Position), $"seed {seed}: 문 {door.Position}");
+                    Assert.IsTrue(d.Map.BlocksSight(door.Position), $"seed {seed}: 문 {door.Position}");
+                }
+                int blockers = d.Map.GetAllWalkableTiles().Count(d.Map.BlocksSight);
+                Assert.AreEqual(d.Doors.Select(x => x.Position).Distinct().Count(), blockers,
+                    $"seed {seed}: 문이 아닌 바닥이 시야를 가림");
+            }
+        }
+
+        [Test]
         public void TunnelRooms_HaveAtLeastTwoDoors()
         {
             ForEachSample(d =>

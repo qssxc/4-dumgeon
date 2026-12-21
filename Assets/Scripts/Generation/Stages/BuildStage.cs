@@ -41,7 +41,8 @@ namespace DungeonCore
 
             return new GeneratedDungeon
             {
-                Map = new DungeonMap(mapSize.x, mapSize.y, canvas.GetFloorTiles()),
+                Map = new DungeonMap(mapSize.x, mapSize.y, canvas.GetFloorTiles(),
+                                     sightBlockers: doors.Select(d => d.Position)),
                 Rooms = rooms.ToList(),
                 Entrance = (EntranceRoom)rooms[roles.Entrance],
                 Exit = (ExitRoom)rooms[roles.Exit],
