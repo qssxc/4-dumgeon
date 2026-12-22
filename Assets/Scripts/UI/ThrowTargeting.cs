@@ -13,6 +13,13 @@ namespace DungeonCore
     {
         public bool IsAiming { get; private set; }
 
+        private static ThrowTargeting current;
+        private static int cancelledFrame = -1;
+        /// <summary>조준 중인지 (어디서든 확인용). 이 동안 인벤토리/특성 창은 열리지 않는다.</summary>
+        public static bool IsAnyAiming => current != null && current.IsAiming;
+        /// <summary>ESC가 조준 취소에 쓰였으면 같은 프레임에 일시정지 메뉴가 열리지 않도록 (Update 순서와 무관).</summary>
+        public static bool BlocksEscape => IsAnyAiming || cancelledFrame == Time.frameCount;
+
         private Action<Vector2Int> onConfirm;
         private Action onCancel;
 
@@ -20,6 +27,7 @@ namespace DungeonCore
         public void BeginAiming(Action<Vector2Int> onConfirm, Action onCancel)
         {
             IsAiming = true;
+            current = this;
             this.onConfirm = onConfirm;
             this.onCancel = onCancel;
         }
@@ -65,6 +73,7 @@ namespace DungeonCore
         private void Cancel()
         {
             IsAiming = false;
+            cancelledFrame = Time.frameCount;
             var callback = onCancel;
             onConfirm = null;
             onCancel = null;

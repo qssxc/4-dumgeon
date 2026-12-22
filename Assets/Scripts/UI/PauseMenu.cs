@@ -32,6 +32,7 @@ namespace DungeonCore
             {
                 if (Suppressed) return;
                 if (InventoryScreen.BlocksEscape) return; // ESC가 주문서 대상 선택 취소에 쓰임
+                if (ThrowTargeting.BlocksEscape) return; // ESC가 던지기 조준 취소에 쓰임
                 if (IsOpen) Hide(); else Show();
             }
         }

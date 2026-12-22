@@ -37,6 +37,7 @@ namespace DungeonCore
         private SpriteAnimator spriteAnimator;
         private HitFlash hitFlash;
         private ThrowTargeting throwTargeting;
+        private TalentScreen talentScreen;
 
         [Header("클릭 이동")]
         [Tooltip("자동 이동 중, 이 반경 안에 몬스터가 들어오면 안전을 위해 멈춘다.")]
@@ -198,6 +199,7 @@ namespace DungeonCore
             if (throwTargeting == null) throwTargeting = gameObject.AddComponent<ThrowTargeting>();
 
             inventoryScreen = GetComponent<InventoryScreen>(); // DungeonBootstrap이 Init 전에 붙여둠
+            talentScreen = GetComponent<TalentScreen>();
 
             TurnManager.Instance.Register(this);
         }
@@ -222,6 +224,13 @@ namespace DungeonCore
                 autoPath.Clear();
                 pendingAction = ActionType.None;
                 TurnManager.Instance.RequestProcessTurn();
+                return;
+            }
+
+            // 인벤토리/특성 창이나 콘솔이 열려 있으면 그 화면이 키를 쓰므로 게임 조작은 막는다 (자동 이동도 중단)
+            if (IsScreenOpen)
+            {
+                autoPath.Clear();
                 return;
             }
 
@@ -262,6 +271,12 @@ namespace DungeonCore
             // 자동 이동 경로가 있으면 한 칸 진행
             StepAutoMove();
         }
+
+        /// <summary>키 입력을 가져가는 화면(인벤토리, 특성, 개발 콘솔)이 열려 있는지.</summary>
+        private bool IsScreenOpen =>
+            DevConsole.IsOpen
+            || (inventoryScreen != null && inventoryScreen.IsOpen)
+            || (talentScreen != null && talentScreen.IsOpen);
 
         private bool IsPointerOverUI()
         {

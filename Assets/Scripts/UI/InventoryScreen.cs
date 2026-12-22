@@ -24,6 +24,8 @@ namespace DungeonCore
         private Canvas canvas;
         private GameObject panelRoot;
         private bool isOpen;
+        /// <summary>창이 열려 있는지. 이 동안 PlayerController는 입력을 무시한다.</summary>
+        public bool IsOpen => isOpen;
 
         private readonly List<SlotView> bagSlots = new();
         private SlotView weaponSlot, armorSlot, ring1Slot, ring2Slot;
@@ -70,7 +72,7 @@ namespace DungeonCore
 
         private void Update()
         {
-            if (PauseMenu.IsOpen) return;
+            if (PauseMenu.IsOpen || DevConsole.IsOpen || ThrowTargeting.IsAnyAiming) return;
 
             var kb = Keyboard.current;
 

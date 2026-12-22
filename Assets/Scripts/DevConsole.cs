@@ -24,7 +24,8 @@ namespace DungeonCore
         private readonly Dictionary<string, Command> commands = new();
         private readonly List<string> log = new();
         private string input = "";
-        private bool isOpen;
+        /// <summary>콘솔이 열려 있는지. 이 동안 다른 화면/플레이어는 키 입력을 무시한다(명령어 타이핑이 게임 조작으로 새지 않도록).</summary>
+        public static bool IsOpen { get; private set; }
         private Vector2 scroll;
         private const string ControlName = "DevConsoleInput";
 
@@ -35,8 +36,12 @@ namespace DungeonCore
 
         public void Print(string message) => log.Add(message);
 
+        private void OnDisable() => IsOpen = false; // 정적 값이 씬 재시작 후 남지 않도록
+
         private void Awake()
         {
+            IsOpen = false;
+
             // 기본 내장 명령어
             RegisterCommand("help", "사용 가능한 명령어 목록", _ =>
             {
@@ -52,14 +57,14 @@ namespace DungeonCore
             var kb = Keyboard.current;
             if (kb != null && kb.backquoteKey.wasPressedThisFrame)
             {
-                isOpen = !isOpen;
-                if (isOpen) input = "";
+                IsOpen = !IsOpen;
+                if (IsOpen) input = "";
             }
         }
 
         private void OnGUI()
         {
-            if (!isOpen) return;
+            if (!IsOpen) return;
 
             float h = Screen.height * 0.4f;
             GUI.color = new Color(0f, 0f, 0f, 0.85f);
