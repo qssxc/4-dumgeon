@@ -5,16 +5,18 @@ using UnityEngine;
 namespace DungeonCore
 {
     /// <summary>
-    /// 5단계: 최종 결과 조립. 역할에 맞는 Room 인스턴스를 만들고, 연결마다 문 위치를 계산하고,
+    /// 6단계: 최종 결과 조립. 역할에 맞는 Room 인스턴스를 만들고, 연결마다 문 위치를 계산하고,
     /// 캔버스에 방과 문을 그려 DungeonMap으로 굳힌다. 난수를 쓰지 않는다.
     /// </summary>
     internal static class BuildStage
     {
-        public static GeneratedDungeon Build(RoomLayout layout, RoomRoles roles, Vector2Int mapSize)
+        /// <param name="shapes">일반 방의 모양 (ShapeStage 결과). 없는 방은 사각형.</param>
+        public static GeneratedDungeon Build(RoomLayout layout, RoomRoles roles, Vector2Int mapSize,
+                                             IReadOnlyDictionary<int, RoomShapeChoice> shapes = null)
         {
             var rooms = new Room[layout.Count];
             for (int i = 0; i < layout.Count; i++)
-                rooms[i] = CreateRoom(layout, roles, i);
+                rooms[i] = CreateRoom(layout, roles, shapes, i);
 
             // 문 위치 (실제 겹치는 구간의 중앙)
             var doors = new List<Door>();
@@ -29,9 +31,9 @@ namespace DungeonCore
                 doorsByRoom[e.B].Add(doorPos);
             }
 
-            // 통로 방은 자기 문들을 이어서 그리므로 Paint 전에 문 목록 주입
-            foreach (var i in layout.Tunnels)
-                ((TunnelRoom)rooms[i]).SetConnectedDoors(doorsByRoom[i]);
+            // 영역을 꽉 채우지 않는 방(통로, 모양 있는 방)은 문까지 이어서 그려야 하므로 Paint 전에 문 목록 주입
+            for (int i = 0; i < rooms.Length; i++)
+                rooms[i].SetConnectedDoors(doorsByRoom[i]);
 
             var canvas = new DungeonCanvas(mapSize.x, mapSize.y);
             foreach (var room in rooms)
@@ -74,13 +76,15 @@ namespace DungeonCore
             return result;
         }
 
-        private static Room CreateRoom(RoomLayout layout, RoomRoles roles, int i)
+        private static Room CreateRoom(RoomLayout layout, RoomRoles roles,
+                                       IReadOnlyDictionary<int, RoomShapeChoice> shapes, int i)
         {
             var bounds = layout.Bounds[i];
             if (layout.Tunnels.Contains(i)) return new TunnelRoom(bounds);
             if (i == roles.Entrance) return new EntranceRoom(bounds);
             if (i == roles.Exit) return new ExitRoom(bounds);
             if (roles.Special.TryGetValue(i, out var special)) return special.Create(bounds);
+            if (shapes != null && shapes.TryGetValue(i, out var shape)) return new StandardRoom(bounds, shape);
             return new StandardRoom(bounds);
         }
 

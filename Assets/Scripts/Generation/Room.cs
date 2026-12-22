@@ -48,6 +48,17 @@ namespace DungeonCore
         public Vector2Int Center =>
             new Vector2Int(Bounds.x + Bounds.width / 2, Bounds.y + Bounds.height / 2);
 
+        /// <summary>
+        /// 이 방에 붙은 문 위치들을 알려 준다. BuildStage가 Paint 전에 호출한다.
+        /// 영역을 꽉 채우지 않는 방은 여기서 받은 문들이 바닥과 이어지도록 그려야 한다.
+        /// </summary>
+        public virtual void SetConnectedDoors(IEnumerable<Vector2Int> doorPositions) { }
+
+        /// <summary>문은 영역 바로 바깥(벽 틈)에 있으므로, 그 문으로 들어섰을 때 밟는 영역 안쪽 칸을 구한다.</summary>
+        protected Vector2Int ClampInside(Vector2Int doorPos) => new Vector2Int(
+            Mathf.Clamp(doorPos.x, Bounds.xMin, Bounds.xMax - 1),
+            Mathf.Clamp(doorPos.y, Bounds.yMin, Bounds.yMax - 1));
+
         /// <summary>이 방의 모양을 캔버스에 그린다. 서브클래스마다 다르게 구현.</summary>
         public abstract void Paint(DungeonCanvas canvas);
 

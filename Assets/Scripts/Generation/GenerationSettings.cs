@@ -24,5 +24,7 @@ namespace DungeonCore
 
         [UnityEngine.Range(0f, 1f)]
         public float vaultRoomChance = 0.35f; // 2층부터 층당 금고방(VaultRoomType, 잠긴 방)이 생길 확률
+
+        public RoomShapeWeights shapeWeights = new(); // 일반 방 모양(사각형·원형·ㄱ자형 등)별 등장 가중치
     }
 }

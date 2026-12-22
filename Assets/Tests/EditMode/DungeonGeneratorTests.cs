@@ -84,9 +84,22 @@ namespace DungeonCore.Tests
             Assert.AreEqual(50, runs.Distinct().Count(), "다른 판의 1층끼리 seed가 겹침");
         }
 
+        // 모양이 사각형뿐이면 모양 기능 추가 전과 같은 던전 → 모양 선택이 배치·역할·문에 영향을 주지 않는다는 뜻
         [TestCase(1, ExpectedResult = "4da1c5e36eca0c10")]
         [TestCase(42, ExpectedResult = "c45520e8987e33e2")]
         [TestCase(2024, ExpectedResult = "445243e28c6a6b73")]
+        public string Seed_ProducesKnownLayout_WithRectanglesOnly(int seed)
+        {
+            var rectanglesOnly = new GenerationSettings
+            {
+                shapeWeights = new RoomShapeWeights { circle = 0, lShape = 0, tShape = 0, cross = 0, uShape = 0, ring = 0 },
+            };
+            return Hash(Fingerprint(new DungeonGenerator().Generate(rectanglesOnly, seed, depth: 1)));
+        }
+
+        [TestCase(1, ExpectedResult = "64a3c22ace4ac523")]
+        [TestCase(42, ExpectedResult = "2e53ae7ade027254")]
+        [TestCase(2024, ExpectedResult = "e96ab51ee490dbd6")]
         public string Seed_ProducesKnownLayout(int seed)
         {
             // 생성 결과가 바뀌면 실패한다. RNG 소비 순서를 의도적으로 바꾼 경우에만 값을 갱신할 것.

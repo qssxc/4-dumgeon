@@ -21,16 +21,11 @@ namespace DungeonCore
         public override RoomCategory Category => RoomCategory.Tunnel;
 
         /// <summary>이 방과 맞닿은 문 위치들을 등록. Paint() 전에 반드시 호출해야 함.</summary>
-        public void SetConnectedDoors(IEnumerable<Vector2Int> doorPositions)
+        public override void SetConnectedDoors(IEnumerable<Vector2Int> doorPositions)
         {
             doorEntryPoints.Clear();
             foreach (var doorPos in doorPositions)
-            {
-                // 문은 방 경계 바로 바깥(벽 틈)에 있으므로, 경로 시작점은 경계 안쪽으로 클램프
-                int x = Mathf.Clamp(doorPos.x, Bounds.xMin, Bounds.xMax - 1);
-                int y = Mathf.Clamp(doorPos.y, Bounds.yMin, Bounds.yMax - 1);
-                doorEntryPoints.Add(new Vector2Int(x, y));
-            }
+                doorEntryPoints.Add(ClampInside(doorPos));
         }
 
         public override void Paint(DungeonCanvas canvas)
