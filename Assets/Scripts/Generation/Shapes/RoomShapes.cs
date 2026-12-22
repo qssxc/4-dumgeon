@@ -42,20 +42,4 @@ namespace DungeonCore
         protected override bool IsFloor(int x, int y, int w, int h) =>
             (x >= w / 3 && x < w - w / 3) || (y >= h / 3 && y < h - h / 3);
     }
-
-    /// <summary>ㄷ자형: 한 변의 가운데가 안쪽으로 파임.</summary>
-    public sealed class UShape : RoomShape
-    {
-        public override int MinSize => 6;
-        protected override bool IsFloor(int x, int y, int w, int h) => y < h / 2 || x < w / 3 || x >= w - w / 3;
-    }
-
-    /// <summary>ㅁ자형: 가운데가 벽으로 막혀 빙 돌아가는 방.</summary>
-    public sealed class RingShape : RoomShape
-    {
-        public override int MinSize => 7;
-
-        protected override bool IsFloor(int x, int y, int w, int h) =>
-            x < w / 3 || x >= w - w / 3 || y < h / 3 || y >= h - h / 3;
-    }
 }

@@ -14,8 +14,6 @@ namespace DungeonCore
         [UnityEngine.Min(0f)] public float lShape = 1f; // ㄱ자형
         [UnityEngine.Min(0f)] public float tShape = 1f; // ㅜ자형
         [UnityEngine.Min(0f)] public float cross = 1f;  // 십자형
-        [UnityEngine.Min(0f)] public float uShape = 1f; // ㄷ자형
-        [UnityEngine.Min(0f)] public float ring = 1f;   // ㅁ자형
     }
 
     /// <summary>
@@ -34,8 +32,6 @@ namespace DungeonCore
                 (new LShape(), weights.lShape),
                 (new TShape(), weights.tShape),
                 (new CrossShape(), weights.cross),
-                (new UShape(), weights.uShape),
-                (new RingShape(), weights.ring),
             };
     }
 }

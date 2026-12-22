@@ -92,14 +92,14 @@ namespace DungeonCore.Tests
         {
             var rectanglesOnly = new GenerationSettings
             {
-                shapeWeights = new RoomShapeWeights { circle = 0, lShape = 0, tShape = 0, cross = 0, uShape = 0, ring = 0 },
+                shapeWeights = new RoomShapeWeights { circle = 0, lShape = 0, tShape = 0, cross = 0 },
             };
             return Hash(Fingerprint(new DungeonGenerator().Generate(rectanglesOnly, seed, depth: 1)));
         }
 
-        [TestCase(1, ExpectedResult = "64a3c22ace4ac523")]
-        [TestCase(42, ExpectedResult = "2e53ae7ade027254")]
-        [TestCase(2024, ExpectedResult = "e96ab51ee490dbd6")]
+        [TestCase(1, ExpectedResult = "d83647d1683c1684")]
+        [TestCase(42, ExpectedResult = "644de33c4561e819")]
+        [TestCase(2024, ExpectedResult = "2d3fb3b210a6ae5c")]
         public string Seed_ProducesKnownLayout(int seed)
         {
             // 생성 결과가 바뀌면 실패한다. RNG 소비 순서를 의도적으로 바꾼 경우에만 값을 갱신할 것.

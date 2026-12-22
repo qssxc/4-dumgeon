@@ -44,8 +44,6 @@ namespace DungeonCore.Tests
             Assert.AreEqual(Rows("######", "######", "######", "...###", "...###", "...###"), Draw(new LShape(), 6, 6));
             Assert.AreEqual(Rows("######", "######", "######", "..##..", "..##..", "..##.."), Draw(new TShape(), 6, 6));
             Assert.AreEqual(Rows("..##..", "..##..", "######", "######", "..##..", "..##.."), Draw(new CrossShape(), 6, 6));
-            Assert.AreEqual(Rows("##..##", "##..##", "##..##", "######", "######", "######"), Draw(new UShape(), 6, 6));
-            Assert.AreEqual(Rows("#######", "#######", "##...##", "##...##", "##...##", "#######", "#######"), Draw(new RingShape(), 7, 7));
             Assert.AreEqual(Rows("###", "###"), Draw(new RectangleShape(), 3, 2));
         }
 
@@ -141,12 +139,10 @@ namespace DungeonCore.Tests
         {
             var only = new Dictionary<string, RoomShapeWeights>
             {
-                ["circle"] = new RoomShapeWeights { rectangle = 0, lShape = 0, tShape = 0, cross = 0, uShape = 0, ring = 0 },
-                ["lShape"] = new RoomShapeWeights { rectangle = 0, circle = 0, tShape = 0, cross = 0, uShape = 0, ring = 0 },
-                ["tShape"] = new RoomShapeWeights { rectangle = 0, circle = 0, lShape = 0, cross = 0, uShape = 0, ring = 0 },
-                ["cross"] = new RoomShapeWeights { rectangle = 0, circle = 0, lShape = 0, tShape = 0, uShape = 0, ring = 0 },
-                ["uShape"] = new RoomShapeWeights { rectangle = 0, circle = 0, lShape = 0, tShape = 0, cross = 0, ring = 0 },
-                ["ring"] = new RoomShapeWeights { rectangle = 0, circle = 0, lShape = 0, tShape = 0, cross = 0, uShape = 0 },
+                ["circle"] = new RoomShapeWeights { rectangle = 0, lShape = 0, tShape = 0, cross = 0 },
+                ["lShape"] = new RoomShapeWeights { rectangle = 0, circle = 0, tShape = 0, cross = 0 },
+                ["tShape"] = new RoomShapeWeights { rectangle = 0, circle = 0, lShape = 0, cross = 0 },
+                ["cross"] = new RoomShapeWeights { rectangle = 0, circle = 0, lShape = 0, tShape = 0 },
             };
             foreach (var (name, weights) in only)
                 for (int seed = 0; seed < 40; seed++)
