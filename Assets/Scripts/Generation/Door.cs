@@ -19,6 +19,12 @@ namespace DungeonCore
             B = b;
         }
 
+        /// <summary>
+        /// 통로와 통로가 만나는 자리라 문짝 없이 뚫려 있는지. 긴 복도가 문으로 토막 나지 않도록
+        /// 이런 자리는 시야를 가리지 않고 화면에도 문으로 그리지 않는다.
+        /// </summary>
+        public bool IsOpen => A.Category == RoomCategory.Tunnel && B.Category == RoomCategory.Tunnel;
+
         public bool Connects(Room room) => room == A || room == B;
 
         /// <summary>room의 반대편 방. room이 이 문에 붙어 있지 않으면 null.</summary>

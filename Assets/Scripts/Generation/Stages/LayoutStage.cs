@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
@@ -8,8 +9,9 @@ namespace DungeonCore
     /// 이전 방의 벽 위 무작위 지점(anchor)을 새 방도 포함하도록 붙여나가므로
     /// 문 자리가 항상 보장되면서도 방끼리 격자에 맞춰 정렬되지 않는다.
     ///
-    /// 통로(TunnelRoom)는 "콘텐츠 방 - 통로 체인 - 콘텐츠 방"이 확정될 때만 통로로 확정하고,
+    /// 통로(PassageRoom)는 "콘텐츠 방 - 통로 체인 - 콘텐츠 방"이 확정될 때만 통로로 확정하고,
     /// 체인이 막히면 만들어진 칸을 버리지 않고 콘텐츠 방으로 편입한다 (막다른 통로 방지).
+    /// 확정된 통로는 passageBranchChance 확률로 갈림길 후보가 되어, 이후 방이 통로 옆에도 붙을 수 있다.
     /// </summary>
     internal static class LayoutStage
     {
@@ -27,6 +29,7 @@ namespace DungeonCore
 
             int contentRemaining = settings.roomCount - 1;
             var pathWeights = (float[])settings.pathTunnelChances.Clone();
+            var branchable = new List<int>(); // 다른 방이 더 붙을 수 있는 통로
             int safety = 0;
 
             // 콘텐츠 방 배치 -> (필요시) 통로 체인 -> 체인 끝에 콘텐츠 방 확정 부착
@@ -34,7 +37,8 @@ namespace DungeonCore
             {
                 safety++;
 
-                int sourceIndex = layout.Contents[rng.Range(0, layout.Contents.Count)];
+                int pick = rng.Range(0, layout.Contents.Count + branchable.Count);
+                int sourceIndex = pick < layout.Contents.Count ? layout.Contents[pick] : branchable[pick - layout.Contents.Count];
                 if (!TryPlaceRoom(layout, rng, sourceIndex, settings.contentMinSize, settings.contentMaxSize, out int targetIndex))
                     continue;
 
@@ -53,7 +57,7 @@ namespace DungeonCore
 
                 if (tunnelRun <= 0) continue;
 
-                var chain = new System.Collections.Generic.List<int>();
+                var chain = new List<int>();
                 int cursor = targetIndex;
                 bool chainOk = true;
                 for (int j = 0; j < tunnelRun; j++)
@@ -69,7 +73,12 @@ namespace DungeonCore
 
                 if (chainOk && TryPlaceRoom(layout, rng, cursor, settings.contentMinSize, settings.contentMaxSize, out int finalIdx))
                 {
-                    foreach (var c in chain) layout.Tunnels.Add(c);
+                    foreach (var c in chain)
+                    {
+                        layout.Tunnels.Add(c);
+                        if (settings.passageBranchChance > 0f && rng.Value() < settings.passageBranchChance)
+                            branchable.Add(c);
+                    }
                     layout.Contents.Add(finalIdx);
                     contentRemaining--;
                 }

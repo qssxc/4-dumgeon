@@ -188,7 +188,7 @@ namespace DungeonCore.Tests
                 foreach (int t in layout.Tunnels)
                 {
                     int degree = layout.Edges.Count(e => e.A == t || e.B == t);
-                    Assert.AreEqual(2, degree, $"{at}: 통로 {t}의 연결 {degree}개");
+                    Assert.GreaterOrEqual(degree, 2, $"{at}: 막다른 통로 {t}");
                     var b = layout.Bounds[t];
                     Assert.IsTrue(b.width >= settings.tunnelMinSize && b.width <= settings.tunnelMaxSize
                                && b.height >= settings.tunnelMinSize && b.height <= settings.tunnelMaxSize,

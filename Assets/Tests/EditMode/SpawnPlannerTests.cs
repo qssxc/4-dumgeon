@@ -195,7 +195,7 @@ namespace DungeonCore.Tests
                 {
                     var room = d.Rooms.FirstOrDefault(r => r.Bounds.Contains(item));
                     if (room == null) return $"아이템 {item}가 방 밖";
-                    if (room is EntranceRoom || room is TunnelRoom) return $"아이템 {item}가 {room.GetType().Name}에 있음";
+                    if (room is EntranceRoom || room is PassageRoom) return $"아이템 {item}가 {room.GetType().Name}에 있음";
                 }
 
                 var treasure = d.Rooms.OfType<TreasureRoom>().FirstOrDefault();
