@@ -4,10 +4,12 @@ namespace DungeonCore
     [System.Serializable]
     public class GenerationSettings
     {
-        public int roomCount = 11; // 배치할 콘텐츠 방 개수 (입구 포함)
+        // 방 수와 크기는 포만감에 맞춘 값이다. 한 층을 빠짐없이 도는 데 평균 220턴쯤 걸려서, 싸우고 조금 헤매도
+        // 층마다 하나씩 나오는 식량(300턴)으로 버틴다. 키우면 식량이 모자랄 수 있다 (ExplorationBudgetTests가 확인).
+        public int roomCount = 9; // 배치할 콘텐츠 방 개수 (입구 포함)
 
         public int contentMinSize = 6;  // 콘텐츠 방 최소 크기
-        public int contentMaxSize = 11; // 콘텐츠 방 최대 크기 - 방마다 크기가 달라지게 함
+        public int contentMaxSize = 10; // 콘텐츠 방 최대 크기 - 방마다 크기가 달라지게 함
 
         public int tunnelMinSize = 3;   // 통로(PassageRoom) 영역의 최소 크기
         public int tunnelMaxSize = 8;   // 통로 영역의 최대 크기 - 클수록 복도가 길어짐

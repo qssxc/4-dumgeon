@@ -84,7 +84,8 @@ namespace DungeonCore.Tests
             Assert.AreEqual(50, runs.Distinct().Count(), "다른 판의 1층끼리 seed가 겹침");
         }
 
-        // 방 모양은 사각형, 통로는 갈림길 없는 짧은 기본 통로만 쓰는 가장 단순한 설정
+        // 방 모양은 사각형, 통로는 갈림길 없는 짧은 기본 통로만 쓰는 가장 단순한 설정.
+        // 크기도 직접 적어 두므로 기본 크기를 바꿔도 값이 그대로여야 한다.
         [TestCase(1, ExpectedResult = "f58eb675c9dbcf62")]
         [TestCase(42, ExpectedResult = "be8c9df19aa39e3d")]
         [TestCase(2024, ExpectedResult = "445243e28c6a6b73")]
@@ -92,6 +93,8 @@ namespace DungeonCore.Tests
         {
             var plain = new GenerationSettings
             {
+                roomCount = 11,
+                contentMaxSize = 11,
                 shapeWeights = new RoomShapeWeights { circle = 0, lShape = 0, tShape = 0, cross = 0 },
                 passageWeights = new[] { new PassageWeights { tunnel = 1 } },
                 tunnelMaxSize = 5,
@@ -100,12 +103,12 @@ namespace DungeonCore.Tests
             return Hash(Fingerprint(new DungeonGenerator().Generate(plain, seed, depth: 1)));
         }
 
-        [TestCase(1, ExpectedResult = "e06a872faced2293")]
-        [TestCase(42, ExpectedResult = "bc0237b022d1afa8")]
-        [TestCase(2024, ExpectedResult = "6b62f0c054e555ea")]
+        [TestCase(1, ExpectedResult = "29357ebfd6b180af")]
+        [TestCase(42, ExpectedResult = "9012ed6c98427710")]
+        [TestCase(2024, ExpectedResult = "fa301e4d6d2ad3bf")]
         public string Seed_ProducesKnownLayout(int seed)
         {
-            // 생성 결과가 바뀌면 실패한다. RNG 소비 순서를 의도적으로 바꾼 경우에만 값을 갱신할 것.
+            // 생성 결과가 바뀌면 실패한다. RNG 소비 순서나 기본 설정값을 의도적으로 바꾼 경우에만 값을 갱신할 것.
             return Hash(Fingerprint(Generate(seed)));
         }
 
