@@ -80,7 +80,7 @@ namespace DungeonCore
         private DungeonMap map;
 
         // 대기 중인 액션 (입력 시점에 결정, TakeTurn에서 실행)
-        private enum ActionType { None, Move, Attack, UseItem, Throw, Unlock }
+        private enum ActionType { None, Move, Attack, UseItem, Throw, Unlock, Wait }
         private ActionType pendingAction = ActionType.None;
         private Vector2Int pendingTarget;
         private Vector2Int pendingMoveDir;  // 이동/공격 방향 (좌우 플립용)
@@ -206,17 +206,14 @@ namespace DungeonCore
 
         private void Update()
         {
-            if (isDead) return; // 사망하면 입력을 받지 않음
-            if (PauseMenu.IsOpen) return; // 일시정지 중에는 입력 차단
-            if (GameOverUI.IsShowing) return; // 클리어 화면 등이 떠 있으면 입력 차단
-            if (TurnManager.Instance == null) return;
-            if (TurnManager.Instance.State != TurnState.WaitingForPlayerInput) return;
+            // 대기 키는 턴이 처리되는 중에도 읽는다 - 자동 이동 중에 눌러도 멈출 수 있게 (대기할 수 있는지는 TryWait이 판단)
+            if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame)
+            {
+                TryWait();
+                return;
+            }
 
-            // 조준 모드 중에는 이동/사용 입력을 막음 (ThrowTargeting이 마우스 입력을 처리)
-            if (throwTargeting != null && throwTargeting.IsAiming) return;
-
-            // 주문서 대상 선택 중에도 막음 (InventoryScreen이 키보드/클릭을 처리)
-            if (InventoryScreen.IsSelecting) return;
+            if (!CanTakeInput()) return;
 
             // 얼었거나 마비면 입력을 받지 않고 그대로 턴을 흘려보낸다 (TakeTurn에서 1턴 소모)
             if (Combatant.Status.IsIncapacitated)
@@ -272,13 +269,44 @@ namespace DungeonCore
             StepAutoMove();
         }
 
+        /// <summary>새 행동을 받을 수 있는 때인지. 키 입력(Update)과 대기 버튼(TryWait)이 같은 조건을 쓴다.</summary>
+        private bool CanTakeInput()
+        {
+            if (isDead) return false; // 사망하면 입력을 받지 않음
+            if (PauseMenu.IsOpen) return false; // 일시정지 중에는 입력 차단
+            if (GameOverUI.IsShowing) return false; // 클리어 화면 등이 떠 있으면 입력 차단
+            if (TurnManager.Instance == null) return false;
+            if (TurnManager.Instance.State != TurnState.WaitingForPlayerInput) return false;
+
+            // 조준 모드 중에는 이동/사용 입력을 막음 (ThrowTargeting이 마우스 입력을 처리)
+            if (throwTargeting != null && throwTargeting.IsAiming) return false;
+
+            // 주문서 대상 선택 중에도 막음 (InventoryScreen이 키보드/클릭을 처리)
+            return !InventoryScreen.IsSelecting;
+        }
+
+        /// <summary>
+        /// 제자리에서 한 턴을 보낸다 (스페이스 키와 대기 버튼 공통). 자동 이동 중이었으면 그 자리에 멈춘다.
+        /// 턴 처리 중이거나 다른 화면이 열려 있는 등 지금 행동할 수 없으면 턴을 쓰지 않고 false.
+        /// </summary>
+        public bool TryWait()
+        {
+            autoPath.Clear();
+            if (!CanTakeInput() || IsScreenOpen || Combatant.Status.IsIncapacitated) return false;
+
+            pendingAction = ActionType.Wait;
+            TurnManager.Instance.RequestProcessTurn();
+            return true;
+        }
+
         /// <summary>키 입력을 가져가는 화면(인벤토리, 특성, 개발 콘솔)이 열려 있는지.</summary>
         private bool IsScreenOpen =>
             DevConsole.IsOpen
             || (inventoryScreen != null && inventoryScreen.IsOpen)
             || (talentScreen != null && talentScreen.IsOpen);
 
-        private bool IsPointerOverUI()
+        /// <summary>마우스가 버튼이나 창 같은 UI 위에 있는지 (이때의 클릭은 타일을 누른 것이 아니다).</summary>
+        public static bool IsPointerOverUI()
         {
             var es = UnityEngine.EventSystems.EventSystem.current;
             return es != null && es.IsPointerOverGameObject();
@@ -557,6 +585,9 @@ namespace DungeonCore
 
             switch (pendingAction)
             {
+                case ActionType.Wait:
+                    break; // 아무것도 하지 않고 턴만 보낸다
+
                 case ActionType.Move:
                     GridPosition = pendingTarget;
                     UpdateFacing(pendingMoveDir);

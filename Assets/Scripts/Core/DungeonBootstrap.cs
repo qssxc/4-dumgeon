@@ -498,7 +498,7 @@ namespace DungeonCore
             int standardCount = dungeon.Rooms.Count(r => r.Category == RoomCategory.Standard);
             Debug.Log($"던전 생성 완료 ({currentDepth}층, 판 seed {runSeed}, 층 seed {dungeon.Seed}). 방 {dungeon.Rooms.Count}개 " +
                       $"(입구 1, 출구 1, 특수방 {specials.Count}{(specials.Count > 0 ? $"[{string.Join(", ", specials)}]" : "")}, 일반 {standardCount}), " +
-                      $"잠긴 문 {dungeon.LockedDoors.Count}개, 몬스터 {floorMonsterCount}마리. WASD로 이동/공격, 계단에서 E로 다음 층.");
+                      $"잠긴 문 {dungeon.LockedDoors.Count}개, 몬스터 {floorMonsterCount}마리. WASD로 이동/공격, 스페이스로 대기, 계단에서 E로 다음 층.");
 
             MessageLog.Post($"지하 {currentDepth}/{maxDepth}층 진입", MessageLog.Highlight);
             if (currentBoss != null)
