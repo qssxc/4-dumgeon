@@ -31,7 +31,8 @@ namespace DungeonCore
     /// <summary>
     /// 층의 스폰 위치를 정한다. 씬/프리팹과 무관한 순수 계산이라 테스트할 수 있고,
     /// 같은 던전·seed면 항상 같은 계획이 나온다. 정하는 순서와 규칙:
-    ///   1. 몬스터: Room.AllowsMonsters인 방(또는 문 칸), 시작 지점에서 EntranceSafeRadius 초과, 계단 제외
+    ///   1. 몬스터: MonsterTiles(Room.AllowsMonsters인 방 또는 문 칸, 계단 제외) 중 시작 지점에서 EntranceSafeRadius 초과.
+    ///      게임 중 다시 나타나는 몬스터(MonsterRespawner)도 같은 MonsterTiles를 쓴다.
     ///   2. 아이템: 방마다 확률(Room.GuaranteesItem이면 확정)로 Room.RollItemCount개를 방이 정한 위치에
     ///      (입구·통로 방은 위치를 안 줌)
     ///   3. 음식: 입구에서 (잠긴 문을 지나지 않고) 닿는 칸 중 시작 지점·계단·아이템 칸 제외 (입구 방 허용).
@@ -54,23 +55,15 @@ namespace DungeonCore
             var start = dungeon.Entrance.Center;
             var stairs = dungeon.Exit.StairsPosition;
 
-            // 정렬해서 HashSet 순회 순서와 무관하게 결정적으로 만든다
-            var allTiles = map.GetAllWalkableTiles().OrderBy(t => t.x).ThenBy(t => t.y).ToList();
-
-            // 칸 -> 그 칸을 포함하는 방 (문 칸은 어느 방에도 속하지 않음)
-            var roomAt = new Dictionary<Vector2Int, Room>();
-            foreach (var room in dungeon.Rooms)
-                for (int x = room.Bounds.xMin; x < room.Bounds.xMax; x++)
-                for (int y = room.Bounds.yMin; y < room.Bounds.yMax; y++)
-                    roomAt[new Vector2Int(x, y)] = room;
+            var allTiles = SortedWalkableTiles(map);
+            var roomAt = RoomsByTile(dungeon);
 
             bool Reserved(Vector2Int t) => rules.ReservedRoom != null && rules.ReservedRoom.Bounds.Contains(t);
             bool NearStart(Vector2Int t) => GridUtils.ManhattanDistance(t, start) <= rules.EntranceSafeRadius;
-            bool MonstersAllowed(Vector2Int t) => !roomAt.TryGetValue(t, out var r) || r.AllowsMonsters;
             bool TrapsAllowed(Vector2Int t) => !roomAt.TryGetValue(t, out var r) || r.AllowsTraps;
 
             // 1) 몬스터
-            var monsterCandidates = allTiles.Where(t => !Reserved(t) && MonstersAllowed(t) && !NearStart(t) && t != stairs).ToList();
+            var monsterCandidates = MonsterTiles(dungeon, rules.ReservedRoom).Where(t => !NearStart(t)).ToList();
             rng.Shuffle(monsterCandidates);
             plan.Monsters.AddRange(monsterCandidates.Take(Mathf.Max(0, rules.MonsterCount)));
 
@@ -156,6 +149,34 @@ namespace DungeonCore
             }
 
             return plan;
+        }
+
+        /// <summary>
+        /// 몬스터를 놓아도 되는 칸: Room.AllowsMonsters인 방이나 방 밖(문 칸)의 걸을 수 있는 칸.
+        /// 계단과 reservedRoom(상점 등) 안은 뺀다. 순서는 항상 같다.
+        /// </summary>
+        public static List<Vector2Int> MonsterTiles(GeneratedDungeon dungeon, Room reservedRoom = null)
+        {
+            var roomAt = RoomsByTile(dungeon);
+            return SortedWalkableTiles(dungeon.Map)
+                .Where(t => t != dungeon.Exit.StairsPosition
+                            && (!roomAt.TryGetValue(t, out var room) || (room.AllowsMonsters && room != reservedRoom)))
+                .ToList();
+        }
+
+        /// <summary>걸을 수 있는 칸 전부. 정렬해서 HashSet 순회 순서와 무관하게 결정적으로 만든다.</summary>
+        private static List<Vector2Int> SortedWalkableTiles(DungeonMap map) =>
+            map.GetAllWalkableTiles().OrderBy(t => t.x).ThenBy(t => t.y).ToList();
+
+        /// <summary>칸 -> 그 칸을 포함하는 방 (문 칸은 어느 방에도 속하지 않아 빠진다).</summary>
+        private static Dictionary<Vector2Int, Room> RoomsByTile(GeneratedDungeon dungeon)
+        {
+            var roomAt = new Dictionary<Vector2Int, Room>();
+            foreach (var room in dungeon.Rooms)
+                for (int x = room.Bounds.xMin; x < room.Bounds.xMax; x++)
+                for (int y = room.Bounds.yMin; y < room.Bounds.yMax; y++)
+                    roomAt[new Vector2Int(x, y)] = room;
+            return roomAt;
         }
     }
 }

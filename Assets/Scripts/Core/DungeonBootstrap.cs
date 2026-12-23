@@ -56,6 +56,12 @@ namespace DungeonCore
         [SerializeField, Range(0f, 1f)] private float bossFloorMonsterRatio = 0.5f;
         [SerializeField] private int entranceSafeRadius = 4; // 입구 주변 이만큼은 스폰 제외
 
+        [Header("몬스터 재출현 (보스층 제외)")]
+        [Tooltip("층에 처음 놓인 수보다 줄어들면 시간이 지나면서 다시 채워진다.")]
+        [SerializeField] private RespawnSettings respawnSettings = new();
+        private MonsterRespawner respawner; // 이번 층의 재출현 담당 (보스층은 null)
+        private DungeonRandom spawnRng;     // 이번 층의 스폰 난수열 (재출현도 이어서 쓴다)
+
         [Header("시야 (Fog of War)")]
         [Tooltip("플레이어가 볼 수 있는 반경(칸). 0 이하면 fog of war를 끈다.")]
         [SerializeField] private int visionRadius = 7;
@@ -216,6 +222,15 @@ namespace DungeonCore
             {
                 MonsterController.DestroyAll();
                 devConsole.Print("모든 몬스터 제거됨");
+            });
+
+            devConsole.RegisterCommand("respawn", "몬스터 재출현 상태 출력. 예: respawn 1 (다음 확인까지 남은 턴을 1로)", args =>
+            {
+                RequirePlayer();
+                if (respawner == null) { devConsole.Print("보스층에는 몬스터 재출현이 없음"); return; }
+                if (args.Length > 0) respawner.TurnsLeft = int.Parse(args[0]);
+                devConsole.Print($"몬스터 {CountAliveMonsters()}/{respawner.Limit}마리, 다음 확인까지 {respawner.TurnsLeft}턴 " +
+                                 $"(간격 {respawnSettings.interval}턴)");
             });
 
             devConsole.RegisterCommand("descend", "다음 층으로 즉시 이동", _ =>
@@ -453,7 +468,7 @@ namespace DungeonCore
 
             // 스폰 위치는 SpawnPlanner가 정하고, 여기서는 어떤 몬스터/아이템인지 골라 생성만 한다.
             // 생성과 다른 난수열을 쓰도록 층 seed에서 파생 - 같은 seed면 스폰도 똑같이 재현된다.
-            var spawnRng = new DungeonRandom(dungeon.Seed ^ SpawnSeedSalt);
+            spawnRng = new DungeonRandom(dungeon.Seed ^ SpawnSeedSalt);
             var plan = SpawnPlanner.Plan(dungeon, new SpawnRules
             {
                 MonsterCount = floorMonsterCount,
@@ -473,6 +488,8 @@ namespace DungeonCore
             SpawnGold(plan, spawnRng);
             SpawnTraps(plan, spawnRng);
             SpawnShopStock(dungeon.Map, spawnRng);
+            respawner = bossFloor ? null : new MonsterRespawner(dungeon.Map,
+                SpawnPlanner.MonsterTiles(dungeon, currentShopRoom), plan.Monsters.Count, respawnSettings, spawnRng);
             SetupCamera(currentPlayer.transform);
 
             SetupFog(dungeon.Map, renderer);
@@ -504,11 +521,18 @@ namespace DungeonCore
                 fogHooked = true;
             }
 
-            OnTurnTick(); // 첫 장면부터 탐지/시야 적용
+            RefreshView(); // 첫 장면부터 탐지/시야 적용
         }
 
-        /// <summary>매 턴: 함정 탐지 → 시야 재계산. (함정 탐지는 fog 사용 여부와 무관하게 동작)</summary>
+        /// <summary>매 턴: 몬스터 재출현 → 함정 탐지·시야 재계산 (새 몬스터도 그 턴부터 시야 밖이면 숨겨진다).</summary>
         private void OnTurnTick()
+        {
+            TickRespawn();
+            RefreshView();
+        }
+
+        /// <summary>함정 탐지 → 시야 재계산. (함정 탐지는 fog 사용 여부와 무관하게 동작)</summary>
+        private void RefreshView()
         {
             if (currentMap != null && currentPlayer != null)
                 TrapController.RunDetection(currentPlayer.GridPosition, currentMap, trapDetectionRadius);
@@ -819,6 +843,24 @@ namespace DungeonCore
                 Instantiate(monsterPrefab).Init(data, map, currentPlayer, pos);
             }
         }
+
+        /// <summary>재출현 때가 되면 플레이어에게 안 보이는 먼 칸에 몬스터 한 마리를 놓는다. 때와 자리는 MonsterRespawner가 정한다.</summary>
+        private void TickRespawn()
+        {
+            if (respawner == null || !currentPlayer.IsAlive) return;
+
+            var spot = respawner.Tick(CountAliveMonsters(), currentPlayer.GridPosition,
+                t => MonsterController.FindAt(t) != null || (currentFog != null && currentFog.CanSee(t)));
+            if (spot == null) return;
+
+            var data = PickMonster(spawnRng);
+            if (data == null) return;
+            // 자지 않고 돌아다니게 해서 언젠가 플레이어와 마주치게 한다
+            Instantiate(monsterPrefab).Init(data, currentMap, currentPlayer, spot.Value, MonsterState.Wandering);
+            Debug.Log($"몬스터 재출현: {data.monsterName} {spot.Value}");
+        }
+
+        private static int CountAliveMonsters() => MonsterController.All.Count(m => m != null && m.IsAlive);
 
         /// <summary>현재 층에 등장 가능한 몬스터(minDepth~maxDepth, 보스 제외) 중 하나. 후보가 없으면 null.</summary>
         private MonsterData PickMonster(DungeonRandom rng) =>

@@ -5,13 +5,13 @@ using UnityEngine;
 
 namespace DungeonCore.Tests
 {
-    /// <summary>MapAnalysis(이동 그래프·길목)와 SpawnPlanner(스폰 위치 규칙) 테스트.</summary>
+    /// <summary>MapAnalysis(이동 그래프·걸음 수·길목)와 SpawnPlanner(스폰 위치 규칙) 테스트.</summary>
     public class SpawnPlannerTests
     {
         private const int SeedCount = 200;
 
         /// <summary>문자열 지도로 맵을 만든다. '.' = 바닥, 그 외 = 벽. 첫 줄이 가장 위(y 최대).</summary>
-        private static DungeonMap MakeMap(params string[] rows)
+        internal static DungeonMap MakeMap(params string[] rows)
         {
             var floor = new HashSet<Vector2Int>();
             for (int r = 0; r < rows.Length; r++)
@@ -39,6 +39,29 @@ namespace DungeonCore.Tests
             // avoid 칸으로는 들어가지 않지만, 바닥이므로 그 옆을 대각선으로 비켜 지나갈 수는 있다
             var avoid = new HashSet<Vector2Int> { V(0, 1) };
             CollectionAssert.AreEquivalent(new[] { V(1, 1) }, MapAnalysis.Neighbors(open, V(0, 0), avoid));
+        }
+
+        [Test]
+        public void Distances_CountStepsAroundWalls()
+        {
+            var d = MapAnalysis.Distances(MakeMap(
+                "...",
+                ".#.",
+                "..."), V(0, 0));
+
+            Assert.AreEqual(8, d.Count);
+            Assert.AreEqual(0, d[V(0, 0)]);
+            Assert.AreEqual(1, d[V(0, 1)]);
+            Assert.AreEqual(2, d[V(2, 1)], "모서리는 대각선으로 돈다");
+            Assert.AreEqual(3, d[V(2, 2)], "가운데 벽은 돌아서 간다");
+        }
+
+        [Test]
+        public void Distances_LeaveOutUnreachableTiles()
+        {
+            var map = MakeMap(".....");
+            map.SetBlocked(V(2, 0));
+            CollectionAssert.AreEquivalent(new[] { V(0, 0), V(1, 0) }, MapAnalysis.Distances(map, V(0, 0)).Keys);
         }
 
         [Test]
