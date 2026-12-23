@@ -27,7 +27,7 @@ namespace DungeonCore
         [Tooltip("스폰 후보 몬스터들. weight로 등장 비율, minDepth로 등장 시작 층을 조절.")]
         [SerializeField] private System.Collections.Generic.List<MonsterSpawnEntry> monsterPool = new();
 
-        /// <summary>몬스터 풀 한 칸. 에셋 + 가중치 + 등장 시작 층.</summary>
+        /// <summary>몬스터 풀 한 칸. 에셋 + 가중치 + 등장 층 범위.</summary>
         [System.Serializable]
         public class MonsterSpawnEntry
         {
@@ -36,9 +36,24 @@ namespace DungeonCore
             public float weight = 1f;
             [Tooltip("이 층 이상에서만 등장. 1이면 1층부터.")]
             public int minDepth = 1;
+            [Tooltip("이 층 이하에서만 등장. 0이면 상한 없음.")]
+            public int maxDepth = 0;
+
+            public bool CanSpawnAt(int depth) =>
+                data != null && !data.isBoss && weight > 0f && depth >= minDepth && (maxDepth <= 0 || depth <= maxDepth);
         }
 
         [SerializeField] private int monsterCount = 12;
+
+        [Header("층 구조 (오픈 베타1: 20층, 5층마다 보스)")]
+        [Tooltip("마지막 층. 이 층의 보스를 잡고 계단을 타면 클리어.")]
+        [SerializeField] private int maxDepth = 20;
+        [Tooltip("이 간격마다 보스층 (5면 5/10/15/20층).")]
+        [SerializeField] private int bossFloorInterval = 5;
+        [Tooltip("보스층 순서대로의 보스. 0번 = 첫 보스층(5층), 1번 = 10층 ... 부족하면 마지막 보스를 반복.")]
+        [SerializeField] private System.Collections.Generic.List<MonsterData> bosses = new();
+        [Tooltip("보스층의 일반 몬스터 수 배율 (보스전에 집중하도록 줄임).")]
+        [SerializeField, Range(0f, 1f)] private float bossFloorMonsterRatio = 0.5f;
         [SerializeField] private int entranceSafeRadius = 4; // 입구 주변 이만큼은 스폰 제외
 
         [Header("시야 (Fog of War)")]
@@ -74,6 +89,27 @@ namespace DungeonCore
         [SerializeField] private Color lockedDoorColor = new Color(0.85f, 0.6f, 0.15f); // 일반 문(갈색)보다 밝은 놋쇠색
         [SerializeField] private System.Collections.Generic.List<AppearanceData> appearances = new();
 
+        [Header("골드")]
+        [Tooltip("층마다 바닥에 놓이는 골드 더미 수.")]
+        [SerializeField] private int goldPilesPerFloor = 4;
+        [Tooltip("1층 기준 더미 하나의 골드 범위 (최소~최대).")]
+        [SerializeField] private Vector2Int goldPerPile = new Vector2Int(5, 15);
+        [Tooltip("층이 1 깊어질 때마다 더미 골드에 곱해지는 증가율. 0.25면 층당 +25%.")]
+        [SerializeField] private float goldDepthScaling = 0.25f;
+        [Tooltip("보물방 중앙(아이템 자리 옆)에 추가로 놓이는 골드 배율.")]
+        [SerializeField] private float treasureRoomGoldMultiplier = 3f;
+
+        [Header("상점")]
+        [Tooltip("상점이 등장하는 층 번호.")]
+        [SerializeField] private System.Collections.Generic.List<int> shopDepths = new() { 6, 11, 16 };
+        [Tooltip("상점에 진열되는 상품 수 (방 크기에 따라 줄어들 수 있음). 그중 1개는 음식 확정.")]
+        [SerializeField] private int shopStockCount = 6;
+        [Tooltip("층이 1 깊어질 때마다 상점 가격 가산율. 0.1이면 층당 +10%.")]
+        [SerializeField] private float shopPriceDepthScaling = 0.1f;
+        [SerializeField] private Color shopFloorColor = new Color(0.45f, 0.35f, 0.6f);
+
+        private Room currentShopRoom; // 이번 층의 상점 방 (없으면 null)
+
         [Header("캐릭터 선택 (시연용)")]
         [SerializeField] private System.Collections.Generic.List<CharacterClassData> characterClasses = new();
 
@@ -81,6 +117,8 @@ namespace DungeonCore
         private PlayerController currentPlayer;
         private Vector2Int currentStairsPos;
         private int currentDepth = 1;
+        private MonsterController currentBoss; // 이번 층 보스 (없거나 처치되면 null)
+        private bool bossKillHooked;
 
         private FogOfWar currentFog;
         private bool fogHooked; // OnTurnCompleted 구독은 최초 1회만
@@ -182,8 +220,17 @@ namespace DungeonCore
 
             devConsole.RegisterCommand("descend", "다음 층으로 즉시 이동", _ =>
             {
+                if (currentDepth >= maxDepth) { devConsole.Print($"이미 마지막 층({maxDepth}층)"); return; }
                 currentDepth++;
                 devConsole.Print($"{currentDepth}층으로 이동");
+                GenerateLevel();
+            });
+
+            devConsole.RegisterCommand("floor", "지정한 층으로 이동. 예: floor 5 (보스층 테스트용)", args =>
+            {
+                RequirePlayer();
+                currentDepth = Mathf.Clamp(int.Parse(args[0]), 1, maxDepth);
+                devConsole.Print($"{currentDepth}층으로 이동{(IsBossFloor(currentDepth) ? " (보스층)" : "")}");
                 GenerateLevel();
             });
 
@@ -235,8 +282,66 @@ namespace DungeonCore
                 devConsole.Print($"포만감 {h.Satiety}/{h.MaxSatiety} ({Hunger.Label(h.State)})");
             });
 
+            devConsole.RegisterCommand("gold", "골드 확인/설정. 예: gold 500 (인자 없으면 출력)", args =>
+            {
+                RequirePlayer();
+                var w = currentPlayer.Wallet;
+                if (args.Length > 0) w.Set(int.Parse(args[0]));
+                devConsole.Print($"골드 {w.Gold} (이번 런 획득 {w.TotalEarned})");
+            });
+
+            devConsole.RegisterCommand("shop", "현재 층 상점 위치(방 범위) 출력", _ =>
+            {
+                RequirePlayer();
+                if (currentShopRoom == null) { devConsole.Print($"이 층에는 상점이 없음 (상점 층: {string.Join(", ", shopDepths)})"); return; }
+                devConsole.Print($"상점 위치: {currentShopRoom.Bounds}");
+            });
+
+            devConsole.RegisterCommand("freeze", "플레이어 빙결. 예: freeze 3 (기본 3턴)", args =>
+            {
+                RequirePlayer();
+                int turns = args.Length > 0 ? int.Parse(args[0]) : 3;
+                currentPlayer.Combatant.Status.ApplyFreeze(turns);
+                devConsole.Print($"빙결 {turns}턴");
+            });
+
+            devConsole.RegisterCommand("venom", "플레이어 맹독. 예: venom 2 5 (턴당 피해, 턴 수)", args =>
+            {
+                RequirePlayer();
+                int dmg = args.Length > 0 ? int.Parse(args[0]) : 2;
+                int turns = args.Length > 1 ? int.Parse(args[1]) : 5;
+                currentPlayer.Combatant.Status.ApplyVenom(dmg, turns, null);
+                devConsole.Print($"맹독: 턴당 {dmg} 피해, {turns}턴");
+            });
+
+            devConsole.RegisterCommand("tile", "플레이어 주변에 장판 생성. 예: tile frost 2 5 (fire|frost|poison|paralytic, 반경, 턴)", args =>
+            {
+                RequirePlayer();
+                var tiles = TileEffectManager.Instance;
+                if (tiles == null) { devConsole.Print("TileEffectManager 없음"); return; }
+                string kind = args.Length > 0 ? args[0].ToLower() : "frost";
+                int radius = args.Length > 1 ? int.Parse(args[1]) : 2;
+                int turns = args.Length > 2 ? int.Parse(args[2]) : 5;
+                var at = currentPlayer.GridPosition;
+                switch (kind)
+                {
+                    case "fire": tiles.IgniteArea(at, radius, turns, null); break;
+                    case "poison": tiles.PoisonArea(at, radius, turns, 0, null); break;
+                    case "paralytic": tiles.ParalyticArea(at, radius, turns, null); break;
+                    default: tiles.FrostArea(at, radius, turns, null); kind = "frost"; break;
+                }
+                devConsole.Print($"{kind} 장판: 반경 {radius}, {turns}턴");
+            });
+
+            devConsole.RegisterCommand("cure", "플레이어 상태이상(둔화/빙결/마비/맹독) 해제", _ =>
+            {
+                RequirePlayer();
+                currentPlayer.Combatant.Status.ClearAll();
+                devConsole.Print("상태이상 해제");
+            });
+
             devConsole.RegisterCommand("depth", "현재 층 번호 출력", _ =>
-                devConsole.Print($"현재 층: {currentDepth}"));
+                devConsole.Print($"현재 층: {currentDepth}/{maxDepth}{(IsBossFloor(currentDepth) ? " (보스층)" : "")}"));
 
             devConsole.RegisterCommand("seed", "seed 출력. 예: seed 1234 (판 seed를 바꾸고 현재 층을 다시 생성)", args =>
             {
@@ -303,8 +408,11 @@ namespace DungeonCore
             if (currentRendererGO != null) Destroy(currentRendererGO);
             MonsterController.DestroyAll();
             ItemPickup.DestroyAll();
+            GoldPickup.DestroyAll();
             TrapController.DestroyAll();
             LockedDoorController.DestroyAll();
+
+            MonsterController.Prefab = monsterPrefab; // 능력(분열/소환)이 몬스터를 만들 때 사용
 
             var rendererGO = new GameObject("DungeonRenderer");
             var renderer = rendererGO.AddComponent<DungeonRenderer>();
@@ -316,6 +424,10 @@ namespace DungeonCore
                 LockedDoorController.Create(lockedDoor, dungeon.Map, lockedDoorColor, rendererGO.transform);
 
             Vector2Int playerStart = dungeon.Entrance.Center;
+
+            // 상점 방은 스폰보다 먼저 정해야 몬스터/함정/아이템 배치에서 제외할 수 있다
+            currentShopRoom = shopDepths.Contains(currentDepth) ? PickShopRoom(dungeon) : null;
+            if (currentShopRoom != null) TintShopRoom(renderer, dungeon, currentShopRoom);
 
             if (currentPlayer == null)
             {
@@ -336,23 +448,31 @@ namespace DungeonCore
                 gameObject.AddComponent<TileEffectManager>();
             TileEffectManager.Instance.Bind(dungeon.Map, currentPlayer);
 
+            bool bossFloor = IsBossFloor(currentDepth);
+            int floorMonsterCount = bossFloor ? Mathf.RoundToInt(monsterCount * bossFloorMonsterRatio) : monsterCount;
+
             // 스폰 위치는 SpawnPlanner가 정하고, 여기서는 어떤 몬스터/아이템인지 골라 생성만 한다.
             // 생성과 다른 난수열을 쓰도록 층 seed에서 파생 - 같은 seed면 스폰도 똑같이 재현된다.
             var spawnRng = new DungeonRandom(dungeon.Seed ^ SpawnSeedSalt);
             var plan = SpawnPlanner.Plan(dungeon, new SpawnRules
             {
-                MonsterCount = monsterCount,
+                MonsterCount = floorMonsterCount,
                 TrapCount = trapPrefab != null && trapPool.Count > 0 ? trapCount : 0,
                 FoodCount = itemPickupPrefab != null && foodPool.Count > 0 ? foodPerFloor : 0,
                 ItemChancePerRoom = itemSpawnChancePerRoom,
                 EntranceSafeRadius = entranceSafeRadius,
+                GoldPileCount = goldPilesPerFloor,
+                ReservedRoom = currentShopRoom,
             }, spawnRng);
 
             SpawnMonsters(plan, dungeon.Map, spawnRng);
+            currentBoss = bossFloor ? SpawnBoss(dungeon, plan, spawnRng) : null;
             SpawnItems(plan, spawnRng);
             SpawnFood(plan, spawnRng);
             SpawnKeys(plan);
+            SpawnGold(plan, spawnRng);
             SpawnTraps(plan, spawnRng);
+            SpawnShopStock(dungeon.Map, spawnRng);
             SetupCamera(currentPlayer.transform);
 
             SetupFog(dungeon.Map, renderer);
@@ -361,9 +481,13 @@ namespace DungeonCore
             int standardCount = dungeon.Rooms.Count(r => r.Category == RoomCategory.Standard);
             Debug.Log($"던전 생성 완료 ({currentDepth}층, 판 seed {runSeed}, 층 seed {dungeon.Seed}). 방 {dungeon.Rooms.Count}개 " +
                       $"(입구 1, 출구 1, 특수방 {specials.Count}{(specials.Count > 0 ? $"[{string.Join(", ", specials)}]" : "")}, 일반 {standardCount}), " +
-                      $"잠긴 문 {dungeon.LockedDoors.Count}개, 몬스터 {monsterCount}마리. WASD로 이동/공격, 계단에서 E로 다음 층.");
+                      $"잠긴 문 {dungeon.LockedDoors.Count}개, 몬스터 {floorMonsterCount}마리. WASD로 이동/공격, 계단에서 E로 다음 층.");
 
-            MessageLog.Post($"지하 {currentDepth}층 진입", MessageLog.Highlight);
+            MessageLog.Post($"지하 {currentDepth}/{maxDepth}층 진입", MessageLog.Highlight);
+            if (currentBoss != null)
+                MessageLog.Post($"보스층! {currentBoss.Combatant.displayName}이(가) 계단을 지키고 있다.", MessageLog.Bad);
+            if (currentShopRoom != null)
+                MessageLog.Post("이 층 어딘가에 상점이 있다. (상품 위에서 E: 구매)", MessageLog.Highlight);
         }
 
         /// <summary>이번 층의 fog of war를 만들고 턴 종료마다 재계산되도록 연결.</summary>
@@ -429,6 +553,20 @@ namespace DungeonCore
         {
             if (currentPlayer.GridPosition != currentStairsPos) return;
 
+            // 보스가 살아 있으면 계단이 잠겨 있다
+            if (currentBoss != null && currentBoss.IsAlive)
+            {
+                MessageLog.Post($"{currentBoss.Combatant.displayName}을(를) 쓰러뜨려야 계단이 열린다.", MessageLog.Bad);
+                return;
+            }
+
+            // 마지막 층 보스까지 처치 → 클리어
+            if (currentDepth >= maxDepth)
+            {
+                HandleVictory();
+                return;
+            }
+
             // 열쇠는 그 층 전용 - 내려가면 남은 열쇠는 버린다
             int leftoverKeys = currentPlayer.Inventory.RemoveAll(i => i.data is KeyData);
             if (leftoverKeys > 0)
@@ -441,7 +579,82 @@ namespace DungeonCore
 
         private void HandlePlayerDied()
         {
-            gameUI.ShowGameOver(currentDepth);
+            gameUI.ShowGameOver(currentDepth, currentPlayer.Wallet?.TotalEarned ?? -1);
+        }
+
+        private void HandleVictory()
+        {
+            gameUI.ShowVictory(currentDepth, currentPlayer.Wallet?.TotalEarned ?? -1);
+        }
+
+        /// <summary>보스층 여부. bossFloorInterval의 배수 층 (maxDepth 이하).</summary>
+        private bool IsBossFloor(int depth) =>
+            bossFloorInterval > 0 && depth > 0 && depth <= maxDepth && depth % bossFloorInterval == 0;
+
+        /// <summary>해당 보스층의 보스 데이터. 목록이 모자라면 마지막 보스를 반복, 비어 있으면 null.</summary>
+        private MonsterData BossForDepth(int depth)
+        {
+            if (bosses.Count == 0) return null;
+            int index = Mathf.Clamp(depth / bossFloorInterval - 1, 0, bosses.Count - 1);
+            return bosses[index];
+        }
+
+        /// <summary>
+        /// 출구 방 안, 계단에 가장 가까운 빈 칸에 보스를 배치한다. 계단 칸 자체는 비워 둔다.
+        /// 보스 데이터가 없으면 경고만 남기고 일반층처럼 진행.
+        /// </summary>
+        private MonsterController SpawnBoss(GeneratedDungeon dungeon, SpawnPlan plan, DungeonRandom rng)
+        {
+            var data = BossForDepth(currentDepth);
+            if (data == null)
+            {
+                Debug.LogWarning($"{currentDepth}층은 보스층이지만 bosses 목록이 비어 있습니다. DungeonBootstrap 인스펙터에서 보스를 지정하세요.");
+                return null;
+            }
+
+            Vector2Int stairs = dungeon.Exit.StairsPosition;
+            // 정렬 후 섞어서 같은 seed면 같은 자리에 나오게 한다. 함정 칸은 다른 자리가 없을 때만 쓴다.
+            var candidates = dungeon.Map.GetAllWalkableTiles()
+                .Where(t => t != stairs && dungeon.Exit.Bounds.Contains(t) && MonsterController.FindAt(t) == null)
+                .OrderBy(t => t.x).ThenBy(t => t.y)
+                .ToList();
+            rng.Shuffle(candidates);
+            var spot = candidates
+                .OrderBy(t => plan.Traps.Contains(t))
+                .ThenBy(t => GridUtils.ChebyshevDistance(t, stairs))
+                .Cast<Vector2Int?>()
+                .FirstOrDefault();
+            if (spot == null)
+            {
+                Debug.LogWarning("보스를 놓을 빈 칸을 출구 방에서 찾지 못했습니다.");
+                return null;
+            }
+
+            if (!bossKillHooked)
+            {
+                DamageEvents.Killed += OnSomethingKilled;
+                bossKillHooked = true;
+            }
+
+            var boss = Instantiate(monsterPrefab);
+            // 배회하면 계단 앞을 떠나므로, 플레이어를 발견할 때까지 제자리에서 자게 한다
+            boss.Init(data, dungeon.Map, currentPlayer, spot.Value, MonsterState.Sleeping);
+            return boss;
+        }
+
+        private void OnSomethingKilled(DamageEvent e)
+        {
+            if (currentBoss == null || !ReferenceEquals(e.Victim, currentBoss)) return;
+
+            MessageLog.Post(currentDepth >= maxDepth
+                ? $"{currentBoss.Combatant.displayName} 처치! 계단으로 가서 던전을 탈출하자."
+                : $"{currentBoss.Combatant.displayName} 처치! 계단이 열렸다.", MessageLog.Highlight);
+        }
+
+        private void OnDestroy()
+        {
+            // DamageEvents는 정적 이벤트라 씬 재시작에도 남으므로 반드시 해제
+            if (bossKillHooked) DamageEvents.Killed -= OnSomethingKilled;
         }
 
         private void RestartGame()
@@ -514,6 +727,88 @@ namespace DungeonCore
             }
         }
 
+        /// <summary>상점으로 쓸 방: 입구/출구/특수방/통로가 아닌 일반 방 중 가장 넓은 곳. 없으면 null.</summary>
+        private Room PickShopRoom(GeneratedDungeon dungeon)
+        {
+            return dungeon.Rooms
+                .Where(r => r is StandardRoom && r.Bounds.width >= 4 && r.Bounds.height >= 4)
+                .OrderByDescending(r => r.Bounds.width * r.Bounds.height)
+                .FirstOrDefault();
+        }
+
+        /// <summary>상점 방 바닥을 전용 색으로 칠해 멀리서도 알아볼 수 있게 (문 칸은 제외).</summary>
+        private void TintShopRoom(DungeonRenderer renderer, GeneratedDungeon dungeon, Room room)
+        {
+            for (int x = room.Bounds.xMin; x < room.Bounds.xMax; x++)
+            for (int y = room.Bounds.yMin; y < room.Bounds.yMax; y++)
+            {
+                var pos = new Vector2Int(x, y);
+                if (dungeon.Doors.Any(d => d.Position == pos)) continue;
+                if (!renderer.TileVisuals.TryGetValue(pos, out var visuals) || visuals.Count == 0) continue;
+                var floor = visuals[0]; // 첫 번째가 바닥 타일
+                floor.baseColor = shopFloorColor;
+                floor.renderer.color = shopFloorColor;
+            }
+        }
+
+        /// <summary>
+        /// 상점 상품 진열: 방 안쪽(가장자리 1칸 제외)에 격자로 배치. 음식 1개 확정,
+        /// 나머지는 아이템 풀에서 중복 없이 뽑는다(풀이 작으면 중복 허용).
+        /// </summary>
+        private void SpawnShopStock(DungeonMap map, DungeonRandom rng)
+        {
+            if (currentShopRoom == null || itemPickupPrefab == null) return;
+
+            var b = currentShopRoom.Bounds;
+            var slots = new List<Vector2Int>();
+            // 한 칸 띄어 진열 → 상품 사이로 걸어다닐 수 있고, 지나가다 의도치 않게 밟는 일이 줄어든다
+            for (int y = b.yMax - 2; y > b.yMin; y -= 2)
+            for (int x = b.xMin + 1; x < b.xMax - 1; x += 2)
+            {
+                var p = new Vector2Int(x, y);
+                if (map.IsWalkable(p)) slots.Add(p);
+            }
+            int count = Mathf.Min(shopStockCount, slots.Count);
+            if (count <= 0) return;
+
+            var stock = new List<ItemData>();
+            var food = foodPool.Where(f => f != null).ToList();
+            if (food.Count > 0) stock.Add(food[rng.Range(0, food.Count)]);
+
+            var pool = itemPool.Where(i => i != null && !stock.Contains(i)).ToList();
+            rng.Shuffle(pool);
+            for (int i = 0; stock.Count < count && pool.Count > 0; i++)
+            {
+                if (i < pool.Count) stock.Add(pool[i]);
+                else stock.Add(pool[rng.Range(0, pool.Count)]); // 풀이 상품 수보다 작으면 중복 허용
+            }
+
+            for (int i = 0; i < stock.Count && i < count; i++)
+            {
+                var inst = ItemInstance.Create(stock[i], 1);
+                var pickup = Instantiate(itemPickupPrefab);
+                pickup.Init(inst, slots[i]);
+                pickup.SetPrice(ShopPricing.PriceFor(inst, currentDepth, shopPriceDepthScaling));
+            }
+        }
+
+        /// <summary>골드 더미 배치 (위치는 SpawnPlanner). 금액은 층이 깊을수록 증가하고, 보물방 더미는 더 크다.</summary>
+        private void SpawnGold(SpawnPlan plan, DungeonRandom rng)
+        {
+            foreach (var pos in plan.Gold)
+                GoldPickup.Spawn(pos, RollGoldAmount(1f, rng));
+            foreach (var pos in plan.TreasureGold)
+                GoldPickup.Spawn(pos, RollGoldAmount(treasureRoomGoldMultiplier, rng));
+        }
+
+        private int RollGoldAmount(float multiplier, DungeonRandom rng)
+        {
+            int lo = Mathf.Max(1, Mathf.Min(goldPerPile.x, goldPerPile.y));
+            int hi = Mathf.Max(lo, goldPerPile.y);
+            float depthMul = 1f + Mathf.Max(0f, goldDepthScaling) * (currentDepth - 1);
+            return Mathf.Max(1, Mathf.RoundToInt(rng.Range(lo, hi + 1) * depthMul * multiplier));
+        }
+
         private void SpawnMonsters(SpawnPlan plan, DungeonMap map, DungeonRandom rng)
         {
             foreach (var pos in plan.Monsters)
@@ -524,8 +819,9 @@ namespace DungeonCore
             }
         }
 
+        /// <summary>현재 층에 등장 가능한 몬스터(minDepth~maxDepth, 보스 제외) 중 하나. 후보가 없으면 null.</summary>
         private MonsterData PickMonster(DungeonRandom rng) =>
-            PickByWeight(monsterPool.Where(e => e != null).Select(e => (e.data, e.weight, e.minDepth)), rng);
+            PickByWeight(monsterPool.Where(e => e != null && e.CanSpawnAt(currentDepth)).Select(e => (e.data, e.weight, e.minDepth)), rng);
 
         /// <summary>콘솔 spawn용 - center 주변의 비어있는 바닥 타일에 몬스터를 스폰.</summary>
         private void SpawnMonstersNear(Vector2Int center, int n)
@@ -545,7 +841,7 @@ namespace DungeonCore
                 var data = PickMonster(consoleRng);
                 if (data == null) break;
                 var monster = Instantiate(monsterPrefab);
-                monster.Init(data, currentMap, currentPlayer, pos);
+                monster.Init(data, currentMap, currentPlayer, pos, MonsterState.Hunting); // 콘솔 소환은 바로 전투 테스트용
             }
         }
     }

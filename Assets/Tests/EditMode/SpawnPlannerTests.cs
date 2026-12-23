@@ -246,5 +246,53 @@ namespace DungeonCore.Tests
                 return reached == open ? null : $"함정 때문에 {open - reached}칸이 고립됨";
             });
         }
+
+        [Test]
+        public void Gold_AvoidsOtherPickupsAndTraps()
+        {
+            var rules = Rules;
+            rules.GoldPileCount = 4;
+            int treasureRooms = 0;
+            foreach (var (seed, d, _) in samples)
+            {
+                var plan = SpawnPlanner.Plan(d, rules, new DungeonRandom(seed));
+                Assert.AreEqual(4, plan.Gold.Count, $"seed {seed}: 골드 더미 수");
+                Assert.IsNull(CheckCommon(d, plan.Gold, "골드"), $"seed {seed}");
+                Assert.IsNull(CheckCommon(d, plan.TreasureGold, "보물방 골드"), $"seed {seed}");
+
+                int treasures = d.Rooms.OfType<TreasureRoom>().Count();
+                treasureRooms += treasures;
+                Assert.AreEqual(treasures, plan.TreasureGold.Count, $"seed {seed}: 보물방마다 큰 더미 하나");
+
+                var gold = plan.Gold.Concat(plan.TreasureGold).ToList();
+                var others = new HashSet<Vector2Int>(plan.Items.Concat(plan.Food).Concat(plan.Keys).Concat(plan.Traps));
+                Assert.IsFalse(gold.Any(others.Contains), $"seed {seed}: 골드가 다른 스폰과 겹침");
+            }
+            Assert.Greater(treasureRooms, 0, "표본에 보물방이 없어 큰 더미를 확인하지 못함");
+        }
+
+        [Test]
+        public void ReservedRoom_StaysEmpty()
+        {
+            var settings = new GenerationSettings();
+            int checkedCount = 0;
+            for (int seed = 0; seed < 100; seed++)
+            {
+                var d = new DungeonGenerator().Generate(settings, seed, depth: 6); // 상점이 나오는 층
+                var shop = d.Rooms.OfType<StandardRoom>().OrderByDescending(r => r.Bounds.width * r.Bounds.height).FirstOrDefault();
+                if (shop == null) continue;
+                checkedCount++;
+
+                var rules = Rules;
+                rules.GoldPileCount = 4;
+                rules.ReservedRoom = shop;
+                var plan = SpawnPlanner.Plan(d, rules, new DungeonRandom(seed));
+                var all = plan.Monsters.Concat(plan.Items).Concat(plan.Food).Concat(plan.Keys)
+                    .Concat(plan.Gold).Concat(plan.TreasureGold).Concat(plan.Traps);
+                Assert.IsFalse(all.Any(shop.Bounds.Contains), $"seed {seed}: 예약된 방 안에 스폰됨");
+                Assert.AreEqual(d.LockedDoors.Count, plan.Keys.Count, $"seed {seed}: 잠긴 문마다 열쇠 하나");
+            }
+            Assert.Greater(checkedCount, 0);
+        }
     }
 }

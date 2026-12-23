@@ -117,8 +117,22 @@ namespace DungeonCore
                 background.color = NormalColor;
         }
 
+        /// <summary>대상 선택 중 고를 수 없는 슬롯을 흐리게 표시.</summary>
+        public void SetDimmed(bool dimmed)
+        {
+            var group = GetComponent<CanvasGroup>();
+            if (group == null)
+            {
+                if (!dimmed) return;
+                group = gameObject.AddComponent<CanvasGroup>();
+            }
+            group.alpha = dimmed ? 0.35f : 1f;
+        }
+
         public void OnPointerClick(PointerEventData eventData)
         {
+            // 좌클릭만 - 우클릭은 대상 선택 취소 등에 쓰이므로 슬롯 사용으로 새지 않게
+            if (eventData.button != PointerEventData.InputButton.Left) return;
             onClick?.Invoke(Index);
         }
 

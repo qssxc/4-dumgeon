@@ -18,12 +18,20 @@ namespace DungeonCore
         private TextMeshProUGUI levelText;
         private Image hungerFill;
         private TextMeshProUGUI hungerText;
+        private TextMeshProUGUI turnText;
+        private TextMeshProUGUI goldText;
+        private TextMeshProUGUI statusText;
 
         private static readonly Color HpColor = new Color(0.8f, 0.2f, 0.2f);
         private static readonly Color XpColor = new Color(0.3f, 0.6f, 0.9f);
         private static readonly Color SatiatedColor = new Color(0.85f, 0.65f, 0.25f);
         private static readonly Color HungryColor = new Color(0.95f, 0.45f, 0.15f);
         private static readonly Color StarvingColor = new Color(0.9f, 0.15f, 0.15f);
+        private static readonly Color GoldColor = new Color(1f, 0.82f, 0.2f);
+        private static readonly Color FrozenColor = new Color(0.55f, 0.8f, 1f);
+        private static readonly Color VenomColor = new Color(0.8f, 0.55f, 1f);
+        private static readonly Color ParalyzedColor = new Color(1f, 0.9f, 0.4f);
+        private static readonly Color BuffColor = new Color(0.5f, 0.9f, 0.5f);
         private static readonly Color BarBg = new Color(0.1f, 0.1f, 0.12f, 0.9f);
 
         private void Start()
@@ -49,6 +57,9 @@ namespace DungeonCore
                 levelText.text = $"Lv. {p.Level}{pts}";
             }
 
+            var tm = TurnManager.Instance;
+            if (tm != null) turnText.text = $"턴 {tm.TurnCount}";
+
             var h = player.Hunger;
             if (h != null)
             {
@@ -61,6 +72,17 @@ namespace DungeonCore
                 hungerText.text = state == HungerState.Satiated ? "" : Hunger.Label(state);
                 hungerText.color = col;
             }
+
+            if (player.Wallet != null)
+                goldText.text = $"골드 {player.Wallet.Gold}";
+
+            // 상태이상 (턴·골드 아래 줄, 왼쪽 정렬)
+            var status = c.Status;
+            statusText.text = status.Label();
+            bool debuffed = status.IsParalyzed || status.IsVenomed || status.IsFrozen || status.IsSlowed;
+            statusText.color = !debuffed ? BuffColor // 정화/정신감응/투명/부양만 걸려 있음
+                             : status.IsParalyzed ? ParalyzedColor
+                             : status.IsVenomed && !status.IsFrozen && !status.IsSlowed ? VenomColor : FrozenColor;
         }
 
         private void BuildUI()
@@ -92,6 +114,11 @@ namespace DungeonCore
             MakeBar(panel.transform, new Vector2(0, -56), 340, 10, BarBg, XpColor, out xpFill);
             MakeBar(panel.transform, new Vector2(0, -70), 340, 10, BarBg, SatiatedColor, out hungerFill);
             hungerText = MakeText(panel.transform, new Vector2(0, -82), 340, 20, 15, TextAlignmentOptions.TopLeft);
+            turnText = MakeText(panel.transform, new Vector2(0, -82), 340, 20, 15, TextAlignmentOptions.TopRight);
+            turnText.color = new Color(0.75f, 0.75f, 0.8f);
+            goldText = MakeText(panel.transform, new Vector2(0, -102), 340, 20, 15, TextAlignmentOptions.TopRight);
+            goldText.color = GoldColor;
+            statusText = MakeText(panel.transform, new Vector2(0, -122), 340, 20, 15, TextAlignmentOptions.TopLeft);
         }
 
         private void MakeBar(Transform parent, Vector2 pos, float w, float h, Color bg, Color fillColor, out Image fill)

@@ -18,6 +18,8 @@ namespace DungeonCore
         private Canvas canvas;
         private GameObject panelRoot;
         private bool isOpen;
+        /// <summary>창이 열려 있는지. 이 동안 PlayerController는 입력을 무시한다.</summary>
+        public bool IsOpen => isOpen;
 
         private TextMeshProUGUI pointsText;
         private readonly List<TalentRow> rows = new();
@@ -38,6 +40,8 @@ namespace DungeonCore
 
         private void Update()
         {
+            if (PauseMenu.IsOpen || DevConsole.IsOpen || ThrowTargeting.IsAnyAiming) return;
+
             var kb = Keyboard.current;
             if (kb != null && kb.kKey.wasPressedThisFrame)
                 Toggle();

@@ -16,22 +16,8 @@ namespace DungeonCore
     }
 
     /// <summary>
-    /// 소비 아이템(포션/스크롤 등)의 효과 종류. 데이터 주도로 처리하기 위해 enum으로 둠 -
-    /// 새 효과를 추가할 때 ItemInstance.ApplyEffect()에 케이스만 늘리면 된다.
-    /// </summary>
-    public enum ConsumableEffect
-    {
-        None,
-        Heal,        // 즉시 체력 회복 (effectAmount만큼)
-        Strength,    // 영구 공격력 상승 (effectAmount만큼)
-        Haste,       // 일정 턴(effectDuration) 동안 속도 상승 (effectAmount만큼)
-        Fire,        // 환경 효과 (던지면 대상 타일 주변에 화염)
-        Food,        // 포만감 회복 (effectAmount만큼)
-    }
-
-    /// <summary>
     /// 모든 아이템 데이터의 공통 베이스 (abstract). 타입별 고유 필드는 서브클래스로 분리:
-    /// EquipmentData(무기/방어구/반지), ConsumableData(포션/스크롤), MiscData(기타).
+    /// EquipmentData(무기/방어구/반지), ConsumableData(포션/주문서/음식 등 - 종류별 서브클래스), MiscData(기타).
     /// abstract라 이 클래스 자체로는 에셋을 만들 수 없다 - 반드시 서브클래스로 생성.
     ///
     /// 개별 상태(수량, 감정, 강화, 저주)는 여기 안 두고 ItemInstance/IdentifyManager가 담당.
@@ -43,6 +29,10 @@ namespace DungeonCore
         [TextArea] public string description = "";
         public ItemType itemType = ItemType.Misc;
         public Sprite icon;
+
+        [Header("상점")]
+        [Tooltip("상점 기본가(1층 기준). 0이면 아이템 타입별 기본가를 사용 (ShopPricing).")]
+        public int price = 0;
 
         [Header("스택")]
         public bool stackable = false;

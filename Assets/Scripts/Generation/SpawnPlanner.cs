@@ -12,6 +12,8 @@ namespace DungeonCore
         public int FoodCount;
         public float ItemChancePerRoom;
         public int EntranceSafeRadius; // 시작 지점에서 이 맨해튼 거리 이내엔 몬스터/함정 금지
+        public int GoldPileCount;
+        public Room ReservedRoom; // 상점처럼 따로 꾸미는 방. 이 안에는 아무것도 놓지 않는다 (없으면 null)
     }
 
     /// <summary>무엇을 어디에 놓을지(위치만). 어떤 몬스터/아이템인지는 DungeonBootstrap이 고른다.</summary>
@@ -22,6 +24,8 @@ namespace DungeonCore
         public readonly List<Vector2Int> Food = new();
         public readonly List<Vector2Int> Traps = new();
         public readonly List<Vector2Int> Keys = new(); // 잠긴 문 하나당 열쇠 하나
+        public readonly List<Vector2Int> Gold = new();
+        public readonly List<Vector2Int> TreasureGold = new(); // 보물방 중앙 옆의 큰 더미
     }
 
     /// <summary>
@@ -35,9 +39,11 @@ namespace DungeonCore
     ///   4. 열쇠: 잠긴 문마다 하나. 입구에서 (잠긴 문을 지나지 않고) 걸어서 닿는 칸 중
     ///      시작 지점·계단·문·아이템·음식 칸 제외, 가능하면 시작 지점 근처(EntranceSafeRadius)도 제외.
     ///      잠긴 문이 없으면 난수를 쓰지 않으므로 다른 스폰 결과에 영향이 없다.
-    ///   5. 함정: Room.AllowsTraps인 방, 반경·계단·문·다른 스폰 칸 제외 + 길목 제외.
+    ///   5. 골드: 시작 지점·계단·아이템·음식·열쇠 칸 제외. 보물방에는 중앙 옆에 큰 더미를 하나 더.
+    ///   6. 함정: Room.AllowsTraps인 방, 반경·계단·문·다른 스폰 칸 제외 + 길목 제외.
     ///      함정을 하나 놓을 때마다 그 칸을 피할 칸으로 보고 길목을 다시 계산하므로,
     ///      함정을 전부 피해서도 맵 전체를 돌아다닐 수 있다.
+    /// ReservedRoom 안에는 1~6 모두 놓지 않는다.
     /// </summary>
     public static class SpawnPlanner
     {
@@ -58,12 +64,13 @@ namespace DungeonCore
                 for (int y = room.Bounds.yMin; y < room.Bounds.yMax; y++)
                     roomAt[new Vector2Int(x, y)] = room;
 
+            bool Reserved(Vector2Int t) => rules.ReservedRoom != null && rules.ReservedRoom.Bounds.Contains(t);
             bool NearStart(Vector2Int t) => GridUtils.ManhattanDistance(t, start) <= rules.EntranceSafeRadius;
             bool MonstersAllowed(Vector2Int t) => !roomAt.TryGetValue(t, out var r) || r.AllowsMonsters;
             bool TrapsAllowed(Vector2Int t) => !roomAt.TryGetValue(t, out var r) || r.AllowsTraps;
 
             // 1) 몬스터
-            var monsterCandidates = allTiles.Where(t => MonstersAllowed(t) && !NearStart(t) && t != stairs).ToList();
+            var monsterCandidates = allTiles.Where(t => !Reserved(t) && MonstersAllowed(t) && !NearStart(t) && t != stairs).ToList();
             rng.Shuffle(monsterCandidates);
             plan.Monsters.AddRange(monsterCandidates.Take(Mathf.Max(0, rules.MonsterCount)));
 
@@ -71,6 +78,7 @@ namespace DungeonCore
             var itemSet = new HashSet<Vector2Int>();
             foreach (var room in dungeon.Rooms)
             {
+                if (room == rules.ReservedRoom) continue;
                 bool guaranteed = room.GuaranteesItem;
                 if (!guaranteed && rng.Value() >= rules.ItemChancePerRoom) continue;
 
@@ -84,7 +92,7 @@ namespace DungeonCore
 
             // 3) 음식
             var foodCandidates = allTiles
-                .Where(t => reachable.Contains(t) && t != start && t != stairs && !itemSet.Contains(t))
+                .Where(t => !Reserved(t) && reachable.Contains(t) && t != start && t != stairs && !itemSet.Contains(t))
                 .ToList();
             rng.Shuffle(foodCandidates);
             plan.Food.AddRange(foodCandidates.Take(Mathf.Max(0, rules.FoodCount)));
@@ -96,7 +104,7 @@ namespace DungeonCore
             {
                 var taken = new HashSet<Vector2Int>(plan.Items.Concat(plan.Food));
                 var keyCandidates = allTiles
-                    .Where(t => reachable.Contains(t) && t != start && t != stairs && !doors.Contains(t) && !taken.Contains(t))
+                    .Where(t => !Reserved(t) && reachable.Contains(t) && t != start && t != stairs && !doors.Contains(t) && !taken.Contains(t))
                     .ToList();
                 var awayFromStart = keyCandidates.Where(t => !NearStart(t)).ToList();
                 if (awayFromStart.Count >= dungeon.LockedDoors.Count) keyCandidates = awayFromStart;
@@ -104,10 +112,34 @@ namespace DungeonCore
                 plan.Keys.AddRange(keyCandidates.Take(dungeon.LockedDoors.Count));
             }
 
-            // 5) 함정
-            var occupied = new HashSet<Vector2Int>(plan.Monsters.Concat(plan.Items).Concat(plan.Food).Concat(plan.Keys));
+            // 5) 골드
+            if (rules.GoldPileCount > 0)
+            {
+                var taken = new HashSet<Vector2Int>(plan.Items.Concat(plan.Food).Concat(plan.Keys));
+                var goldCandidates = allTiles
+                    .Where(t => !Reserved(t) && t != start && t != stairs && !taken.Contains(t))
+                    .ToList();
+                rng.Shuffle(goldCandidates);
+                plan.Gold.AddRange(goldCandidates.Take(rules.GoldPileCount));
+
+                foreach (var room in dungeon.Rooms.OfType<TreasureRoom>())
+                {
+                    // 중앙은 아이템 자리이므로 옆 칸 중 걸을 수 있는 곳에
+                    foreach (var dir in new[] { Vector2Int.right, Vector2Int.left, Vector2Int.up, Vector2Int.down })
+                    {
+                        var pos = room.Center + dir;
+                        if (!map.IsWalkable(pos) || pos == stairs || taken.Contains(pos)) continue;
+                        plan.TreasureGold.Add(pos);
+                        break;
+                    }
+                }
+            }
+
+            // 6) 함정
+            var occupied = new HashSet<Vector2Int>(plan.Monsters.Concat(plan.Items).Concat(plan.Food).Concat(plan.Keys)
+                .Concat(plan.Gold).Concat(plan.TreasureGold));
             var trapCandidates = allTiles
-                .Where(t => TrapsAllowed(t) && !NearStart(t) && t != stairs && !occupied.Contains(t) && !doors.Contains(t))
+                .Where(t => !Reserved(t) && TrapsAllowed(t) && !NearStart(t) && t != stairs && !occupied.Contains(t) && !doors.Contains(t))
                 .ToList();
             rng.Shuffle(trapCandidates);
 

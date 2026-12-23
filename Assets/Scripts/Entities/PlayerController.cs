@@ -15,6 +15,15 @@ namespace DungeonCore
         [SerializeField] private int maxHP = 20;
         [SerializeField] private int attack = 5;
         [SerializeField] private int defense = 2;
+
+        [Header("전투 판정")]
+        [SerializeField] private int accuracy = 10;
+        [SerializeField] private int evasion = 3;
+        [SerializeField, Range(0f, 1f)] private float critChance = 0.05f;
+        [SerializeField] private float critMultiplier = 1.5f;
+        [Tooltip("레벨업마다 정확도/회피 증가량 (픽셀던전은 각 +1).")]
+        [SerializeField] private int accuracyPerLevel = 1;
+        [SerializeField] private int evasionPerLevel = 1;
         [SerializeField] private float moveAnimSeconds = 0.05f; // 이동 1칸 애니메이션 시간. 작을수록 빠릿함.
         [SerializeField] private Color fallbackColor = Color.cyan;
         [Header("애니메이션 타이밍")]
@@ -28,10 +37,16 @@ namespace DungeonCore
         private SpriteAnimator spriteAnimator;
         private HitFlash hitFlash;
         private ThrowTargeting throwTargeting;
+        private TalentScreen talentScreen;
 
         [Header("클릭 이동")]
         [Tooltip("자동 이동 중, 이 반경 안에 몬스터가 들어오면 안전을 위해 멈춘다.")]
         [SerializeField] private int autoMoveAlertRadius = 4;
+
+        [Header("은신")]
+        [Tooltip("몬스터 발견 판정의 분모에 더해진다. 높을수록 몰래 지나가기 쉽다 (픽셀던전 기본 1).")]
+        [SerializeField] private int stealth = 1;
+        public int Stealth => stealth;
         private readonly System.Collections.Generic.Queue<Vector2Int> autoPath = new(); // 클릭 목적지까지의 남은 경로
 
         /// <summary>상호작용 키(E)를 눌렀을 때 발생. 계단 등은 이 이벤트를 구독해서 처리.</summary>
@@ -58,6 +73,10 @@ namespace DungeonCore
         [SerializeField] private HungerSettings hungerSettings = new();
         public Hunger Hunger { get; private set; }
 
+        [Header("골드")]
+        [SerializeField] private int startingGold = 0;
+        public Wallet Wallet { get; private set; }
+
         private DungeonMap map;
 
         // 대기 중인 액션 (입력 시점에 결정, TakeTurn에서 실행)
@@ -65,13 +84,17 @@ namespace DungeonCore
         private ActionType pendingAction = ActionType.None;
         private Vector2Int pendingTarget;
         private Vector2Int pendingMoveDir;  // 이동/공격 방향 (좌우 플립용)
-        private int pendingItemIndex;
+        private ItemInstance pendingUseItem;     // 사용할 아이템 (인덱스가 아니라 인스턴스로 - 대상 선택 중 순서가 바뀌어도 안전)
+        private ItemInstance pendingUseTarget;   // 주문서 대상 아이템 (취소했으면 null)
+        private InventoryScreen inventoryScreen; // 주문서 대상 선택 UI
         private ItemInstance pendingThrowItem;   // 던질 아이템 (조준 확정 시 결정)
         private Vector2Int pendingThrowTarget;   // 던질 목표 타일
 
         // --- ITurnActor ---
-        public int Speed => 100 + (Combatant?.SpeedBonus ?? 0) + (Talents?.SpeedBonus ?? 0);
+        public int Speed => Mathf.RoundToInt((100 + (Combatant?.SpeedBonus ?? 0) + (Talents?.SpeedBonus ?? 0))
+                                             * (Combatant?.Status.SpeedMultiplier ?? 1f)); // 둔화 스택만큼 감속
         public float Energy { get; set; }
+        public float LastActionTime => 1f; // 플레이어 행동은 모두 표준 시간 (속도는 Speed/신속으로 조절)
         public bool IsAlive => Combatant.IsAlive;
         public bool WaitsForInput => true;
 
@@ -124,7 +147,13 @@ namespace DungeonCore
                 Equipment = new Equipment();
             if (Combatant == null)
             {
-                Combatant = new Combatant("Player", maxHP, attack, defense);
+                Combatant = new Combatant("Player", maxHP, attack, defense)
+                {
+                    baseAccuracy = accuracy,
+                    baseEvasion = evasion,
+                    critChance = critChance,
+                    critMultiplier = critMultiplier,
+                };
                 // 장비 + 특성 보너스를 함께 합산 (Talents는 아래에서 생성되므로 null 방어)
                 Combatant.SetBonusProviders(
                     () => Equipment.TotalAttackBonus + (Talents?.AttackBonus ?? 0),
@@ -144,6 +173,8 @@ namespace DungeonCore
                 Hunger.OnStateChanged += HandleHungerStateChanged;
                 Hunger.OnStarveDamage += amount => TakeDamage(amount, new DamageSource(null, DamageKind.Hunger));
             }
+            if (Wallet == null)
+                Wallet = new Wallet(startingGold);
             if (Talents == null)
                 Talents = new TalentSet(appliedClass != null ? appliedClass.talents : null, this, Progression);
 
@@ -157,8 +188,18 @@ namespace DungeonCore
             hitFlash = GetComponent<HitFlash>();
             if (hitFlash == null) hitFlash = gameObject.AddComponent<HitFlash>();
 
+            // 빙결/독 색조 표시 (HitFlash의 평상시 색을 바꾸는 방식)
+            var statusVisual = GetComponent<StatusVisual>();
+            if (statusVisual == null) statusVisual = gameObject.AddComponent<StatusVisual>();
+            statusVisual.Bind(Combatant.Status);
+            Combatant.Status.Expired -= OnStatusExpired; // Init이 다시 불려도 중복 구독 안 되게
+            Combatant.Status.Expired += OnStatusExpired;
+
             throwTargeting = GetComponent<ThrowTargeting>();
             if (throwTargeting == null) throwTargeting = gameObject.AddComponent<ThrowTargeting>();
+
+            inventoryScreen = GetComponent<InventoryScreen>(); // DungeonBootstrap이 Init 전에 붙여둠
+            talentScreen = GetComponent<TalentScreen>();
 
             TurnManager.Instance.Register(this);
         }
@@ -167,15 +208,39 @@ namespace DungeonCore
         {
             if (isDead) return; // 사망하면 입력을 받지 않음
             if (PauseMenu.IsOpen) return; // 일시정지 중에는 입력 차단
+            if (GameOverUI.IsShowing) return; // 클리어 화면 등이 떠 있으면 입력 차단
             if (TurnManager.Instance == null) return;
             if (TurnManager.Instance.State != TurnState.WaitingForPlayerInput) return;
 
             // 조준 모드 중에는 이동/사용 입력을 막음 (ThrowTargeting이 마우스 입력을 처리)
             if (throwTargeting != null && throwTargeting.IsAiming) return;
 
+            // 주문서 대상 선택 중에도 막음 (InventoryScreen이 키보드/클릭을 처리)
+            if (InventoryScreen.IsSelecting) return;
+
+            // 얼었거나 마비면 입력을 받지 않고 그대로 턴을 흘려보낸다 (TakeTurn에서 1턴 소모)
+            if (Combatant.Status.IsIncapacitated)
+            {
+                autoPath.Clear();
+                pendingAction = ActionType.None;
+                TurnManager.Instance.RequestProcessTurn();
+                return;
+            }
+
+            // 인벤토리/특성 창이나 콘솔이 열려 있으면 그 화면이 키를 쓰므로 게임 조작은 막는다 (자동 이동도 중단)
+            if (IsScreenOpen)
+            {
+                autoPath.Clear();
+                return;
+            }
+
             // 상호작용(계단 등)은 턴을 소모하는 이동/공격과 별개로 취급
             if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
-                OnInteractPressed?.Invoke();
+            {
+                // 상점 상품 위라면 구매가 우선, 아니면 계단 등 외부 상호작용
+                if (!TryBuyAt(GridPosition))
+                    OnInteractPressed?.Invoke();
+            }
 
             int itemSlot = ReadItemSlotInput();
             if (itemSlot >= 0)
@@ -206,6 +271,12 @@ namespace DungeonCore
             // 자동 이동 경로가 있으면 한 칸 진행
             StepAutoMove();
         }
+
+        /// <summary>키 입력을 가져가는 화면(인벤토리, 특성, 개발 콘솔)이 열려 있는지.</summary>
+        private bool IsScreenOpen =>
+            DevConsole.IsOpen
+            || (inventoryScreen != null && inventoryScreen.IsOpen)
+            || (talentScreen != null && talentScreen.IsOpen);
 
         private bool IsPointerOverUI()
         {
@@ -341,15 +412,61 @@ namespace DungeonCore
             if (Inventory == null) return;
             if (slotIndex < 0 || slotIndex >= Inventory.Items.Count) return; // 빈 슬롯이면 아무 일도 안 일어남
 
+            RequestUseItem(Inventory.Items[slotIndex]);
+        }
+
+        /// <summary>
+        /// 아이템 사용 요청의 단일 진입점 (숫자키, 인벤토리 화면 공통). 실제 사용은 TakeTurn에서.
+        /// 대상이 필요한 주문서는 먼저 정체를 드러내고 대상 선택 UI를 연다 - 원작처럼
+        /// 선택을 취소해도 주문서는 소모되고 턴이 지난다.
+        /// 요청을 받아들였으면 true (턴 처리 중 등으로 거부되면 false).
+        /// </summary>
+        public bool RequestUseItem(ItemInstance item)
+        {
+            if (isDead || item == null || Inventory == null) return false;
+            if (TurnManager.Instance == null || TurnManager.Instance.State != TurnState.WaitingForPlayerInput) return false;
+            if (InventoryScreen.IsSelecting) return false;
+            if (Combatant.Status.IsIncapacitated) return false; // 빙결/마비 중에는 인벤토리 화면에서도 쓸 수 없다
+
             // 열쇠는 사용하는 아이템이 아니다 - 그냥 쓰면 효과 없이 사라지므로 막고 방법만 알려 준다
-            if (Inventory.Items[slotIndex].data is KeyData)
+            if (item.data is KeyData)
             {
                 MessageLog.Post("잠긴 문에 다가가 부딪히면 열쇠로 연다.");
-                return;
+                return false;
             }
 
+            if (item.NeedsItemTarget)
+            {
+                item.Identify(); // 읽는 순간 정체가 드러남 (취소해도 이미 알게 됨)
+                MessageLog.Post($"{item.DisplayName}을(를) 읽었다.");
+
+                bool anyTarget = false;
+                foreach (var candidate in Inventory.Items)
+                    if (item.CanTarget(candidate)) { anyTarget = true; break; }
+
+                if (!anyTarget || inventoryScreen == null)
+                {
+                    QueueUseItem(item, null); // 고를 게 없으면 바로 헛되이 소모
+                    return true;
+                }
+
+                inventoryScreen.BeginItemSelect(
+                    item.TargetPrompt,
+                    item.CanTarget,
+                    onConfirm: target => QueueUseItem(item, target),
+                    onCancel: () => QueueUseItem(item, null));
+                return true;
+            }
+
+            QueueUseItem(item, null);
+            return true;
+        }
+
+        private void QueueUseItem(ItemInstance item, ItemInstance target)
+        {
             pendingAction = ActionType.UseItem;
-            pendingItemIndex = slotIndex;
+            pendingUseItem = item;
+            pendingUseTarget = target;
             TurnManager.Instance.RequestProcessTurn();
         }
 
@@ -423,6 +540,21 @@ namespace DungeonCore
 
         public IEnumerator TakeTurn(TurnManager manager)
         {
+            // 빙결/마비: 결정해 둔 행동이 있어도 실행하지 못하고 1턴을 소모한다
+            var st = Combatant.Status;
+            bool wasFrozen = st.IsFrozen;
+            if (st.ConsumeIncapacitatedTurn())
+            {
+                pendingAction = ActionType.None;
+                pendingThrowItem = null;
+                pendingUseItem = null;
+                pendingUseTarget = null;
+                if (st.IsIncapacitated)
+                    MessageLog.Post(st.IsFrozen ? "몸이 얼어붙어 움직일 수 없다!" : "몸이 마비되어 움직일 수 없다!", MessageLog.Bad);
+                else
+                    MessageLog.Post(wasFrozen ? "얼음이 녹아 다시 움직일 수 있다." : "마비가 풀려 다시 움직일 수 있다.", MessageLog.Good);
+            }
+
             switch (pendingAction)
             {
                 case ActionType.Move:
@@ -431,11 +563,14 @@ namespace DungeonCore
                     if (spriteAnimator != null && walkFrames != null && walkFrames.Length > 0)
                         StartCoroutine(spriteAnimator.PlayOnce(walkFrames, walkAnimSeconds));
                     yield return StartCoroutine(AnimateMoveTo(pendingTarget));
+                    TryPickupGoldAt(GridPosition);
                     TryPickupItemAt(GridPosition);
-                    TrapController.FindAt(GridPosition)?.OnSteppedOn(this); // 밟은 즉시 함정 발동
+                    if (!st.IsLevitating) // 부양 중엔 함정을 밟지 않는다 (착지할 때 발동)
+                        TrapController.FindAt(GridPosition)?.OnSteppedOn(this); // 밟은 즉시 함정 발동
                     break;
 
                 case ActionType.Attack:
+                    BreakInvisibility();
                     // 대상 쪽으로 살짝 돌진(bump) - 타격감
                     yield return StartCoroutine(BumpToward(pendingMoveDir));
 
@@ -445,13 +580,20 @@ namespace DungeonCore
                     var target = MonsterController.FindAt(pendingTarget);
                     if (target != null)
                     {
-                        var result = CombatResolver.Resolve(Combatant, target.Combatant);
+                        // 나를 인지하지 못한(잠듦/배회 중) 적은 기습: 확정 명중 + 확정 치명타
+                        bool surprise = !target.IsAwareOfPlayer;
+                        var result = CombatResolver.Resolve(Combatant, target.Combatant, surprise);
                         if (result.didHit)
                         {
-                            // 특성(IDamageTalent)으로 피해 보정 - 첫 공격 치명타 등
-                            var info = new AttackInfo(target, !target.HasBeenHitByPlayer);
+                            // 특성(IDamageTalent)으로 피해 보정 - 첫 공격 보너스 등
+                            var info = new AttackInfo(target, !target.HasBeenHitByPlayer, result.isSurprise, result.isCrit);
                             int finalDamage = Talents != null ? Talents.ModifyDamage(result.damage, info) : result.damage;
                             target.HasBeenHitByPlayer = true;
+
+                            if (result.isSurprise)
+                                MessageLog.Post($"기습! {target.Combatant.displayName}에게 {finalDamage} 피해", MessageLog.Highlight);
+                            else if (result.isCrit)
+                                MessageLog.Post($"치명타! {target.Combatant.displayName}에게 {finalDamage} 피해", MessageLog.Highlight);
 
                             // 처치 시 보상은 DamageEvents.Killed 구독(HandleKill)에서 처리
                             target.TakeDamage(finalDamage, DamageSource.Melee(this));
@@ -464,6 +606,7 @@ namespace DungeonCore
                     break;
 
                 case ActionType.Throw:
+                    BreakInvisibility();
                     ExecuteThrow(pendingThrowItem, pendingThrowTarget);
                     pendingThrowItem = null;
                     break;
@@ -482,17 +625,19 @@ namespace DungeonCore
                     break;
 
                 case ActionType.UseItem:
-                    if (pendingItemIndex >= 0 && pendingItemIndex < Inventory.Items.Count)
-                    {
-                        var item = Inventory.Items[pendingItemIndex];
-                        item.Use(this);
-                    }
+                    // 요청~실행 사이에 아이템이 사라졌으면 무시
+                    if (pendingUseItem != null && System.Linq.Enumerable.Contains(Inventory.Items, pendingUseItem))
+                        pendingUseItem.Use(this, pendingUseTarget);
+                    pendingUseItem = null;
+                    pendingUseTarget = null;
                     break;
             }
 
             pendingAction = ActionType.None;
             Combatant.OnTurnPassed(); // 신속 등 임시 버프 카운트다운
             Hunger?.Tick();           // 행동 1회 = 포만감 감소 (굶주리면 피해)
+            TickVenom();              // 행동 1회 = 맹독 피해 1회
+            Combatant.Status.TickTimers(); // 가스 면역 등 시간제 효과 카운트다운
             yield return null;
         }
 
@@ -546,10 +691,57 @@ namespace DungeonCore
             return null;
         }
 
+        /// <summary>
+        /// 발밑 상점 상품 구매 시도. 상품이 없으면 false(다른 상호작용으로 넘김).
+        /// 상품이 있으면 성공/실패와 무관하게 true. 구매는 턴을 소모하지 않는다.
+        /// </summary>
+        private bool TryBuyAt(Vector2Int pos)
+        {
+            var pickup = ItemPickup.FindAt(pos);
+            if (pickup == null || !pickup.IsForSale) return false;
+
+            if (Wallet.Gold < pickup.Price)
+            {
+                MessageLog.Post($"골드가 부족하다. ({Wallet.Gold}/{pickup.Price})", MessageLog.Bad);
+                return true;
+            }
+            string name = pickup.Item.DisplayName;
+            int price = pickup.Price;
+            if (!Inventory.TryAdd(pickup.Item))
+            {
+                MessageLog.Post("인벤토리가 가득 찼습니다.", MessageLog.Bad);
+                return true;
+            }
+
+            Wallet.TrySpend(price);
+            MessageLog.Post($"구매: {name} (-{price}골드, 남은 골드 {Wallet.Gold})", MessageLog.Good);
+            Destroy(pickup.gameObject);
+            return true;
+        }
+
+        /// <summary>골드는 인벤토리 공간과 무관하게 밟으면 자동 획득.</summary>
+        private void TryPickupGoldAt(Vector2Int pos)
+        {
+            var gold = GoldPickup.FindAt(pos);
+            if (gold == null) return;
+
+            Wallet.Add(gold.Amount);
+            MessageLog.Post($"골드 {gold.Amount} 획득 (소지 {Wallet.Gold})", MessageLog.Good);
+            Destroy(gold.gameObject);
+        }
+
         private void TryPickupItemAt(Vector2Int pos)
         {
             var pickup = ItemPickup.FindAt(pos);
             if (pickup == null) return;
+
+            if (pickup.IsForSale)
+            {
+                // 상품은 밟아도 줍지 않음 - 가격 안내만 하고 E로 구매
+                string afford = Wallet.Gold >= pickup.Price ? "E: 구매" : "골드 부족";
+                MessageLog.Post($"{pickup.Item.DisplayName} - {pickup.Price}골드 ({afford}, 소지 {Wallet.Gold})", MessageLog.Highlight);
+                return;
+            }
 
             if (Inventory.TryAdd(pickup.Item))
             {
@@ -569,6 +761,8 @@ namespace DungeonCore
             // 레벨업 시 최대 체력 증가 + 그만큼 즉시 회복 (피해 상태여도 보상이 체감되도록)
             Combatant.maxHP += hpPerLevel;
             Combatant.Heal(hpPerLevel);
+            Combatant.baseAccuracy += accuracyPerLevel;
+            Combatant.baseEvasion += evasionPerLevel;
 
             Debug.Log($"레벨업! Lv.{newLevel} (최대 체력 {Combatant.maxHP}, 특성 포인트 {Progression.TalentPoints}개 보유)");
             MessageLog.Post($"레벨 업! Lv.{newLevel} (특성 포인트 +1)", MessageLog.Highlight);
@@ -612,12 +806,57 @@ namespace DungeonCore
             DamageKind.Fire => "화염",
             DamageKind.Trap => "함정",
             DamageKind.Poison => "독",
+            DamageKind.Ability => "특수 능력",
+            DamageKind.Venom => "맹독",
             _ => "기타",
         };
 
         private void OnDestroy()
         {
             DamageEvents.Killed -= HandleKill; // 정적 이벤트라 씬 재시작 시 남지 않도록 해제
+            if (Combatant != null) Combatant.Status.Expired -= OnStatusExpired;
+        }
+
+        /// <summary>공격/투척하면 투명이 풀린다.</summary>
+        private void BreakInvisibility()
+        {
+            if (Combatant.Status.BreakInvisibility())
+                MessageLog.Post("공격하는 순간 모습이 드러났다!", MessageLog.Bad);
+        }
+
+        /// <summary>시간제 효과가 끝났을 때 알림. 부양이 끝나면 그 자리 함정을 밟는다.</summary>
+        private void OnStatusExpired(StatusEffects.TimedEffect effect)
+        {
+            switch (effect)
+            {
+                case StatusEffects.TimedEffect.GasImmune:
+                    MessageLog.Post("정화의 기운이 사라졌다.");
+                    break;
+                case StatusEffects.TimedEffect.MindVision:
+                    MessageLog.Post("정신감응이 끝났다.");
+                    break;
+                case StatusEffects.TimedEffect.Invisible:
+                    MessageLog.Post("다시 모습이 드러났다.");
+                    break;
+                case StatusEffects.TimedEffect.Levitating:
+                    MessageLog.Post("땅에 내려앉았다.");
+                    if (IsAlive) TrapController.FindAt(GridPosition)?.OnSteppedOn(this);
+                    break;
+            }
+        }
+
+        /// <summary>맹독 상태면 피해 1회 적용 (자기 행동이 끝날 때마다).</summary>
+        private void TickVenom()
+        {
+            if (!IsAlive) return;
+            var status = Combatant.Status;
+            int dmg = status.TickVenom(out var source);
+            if (dmg <= 0) return;
+
+            MessageLog.Post($"맹독이 퍼진다! {dmg} 피해", MessageLog.Bad);
+            TakeDamage(dmg, source);
+            if (IsAlive && !status.IsVenomed)
+                MessageLog.Post("맹독이 모두 빠졌다.", MessageLog.Good);
         }
 
         public void TakeDamage(int amount) => TakeDamage(amount, DamageSource.Unknown);

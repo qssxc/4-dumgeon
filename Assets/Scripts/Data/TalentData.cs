@@ -61,11 +61,15 @@ namespace DungeonCore
     {
         public readonly MonsterController target;
         public readonly bool isFirstHitOnTarget; // 이 대상에게 가하는 첫 공격인지
+        public readonly bool isSurprise;         // 대상이 플레이어를 인지하지 못한 상태(기습)
+        public readonly bool isCrit;             // 치명타였는지
 
-        public AttackInfo(MonsterController target, bool isFirstHitOnTarget)
+        public AttackInfo(MonsterController target, bool isFirstHitOnTarget, bool isSurprise = false, bool isCrit = false)
         {
             this.target = target;
             this.isFirstHitOnTarget = isFirstHitOnTarget;
+            this.isSurprise = isSurprise;
+            this.isCrit = isCrit;
         }
     }
 }

@@ -53,7 +53,20 @@ namespace DungeonCore
         /// 게임오버 화면 표시. 진행 중인 불/몬스터 정리는 하지 않고 화면만 덮는다
         /// (플레이어 입력은 PlayerController가 isDead로 이미 막음).
         /// </summary>
-        public void ShowGameOver(int depth)
+        public void ShowGameOver(int depth, int goldEarned)
+        {
+            PrepareGameOverUI();
+            gameOverUI.Show(depth, goldEarned);
+        }
+
+        /// <summary>최종 보스 처치 후 클리어 화면 표시.</summary>
+        public void ShowVictory(int depth, int goldEarned)
+        {
+            PrepareGameOverUI();
+            gameOverUI.ShowVictory(depth, goldEarned);
+        }
+
+        private void PrepareGameOverUI()
         {
             if (gameOverUI == null)
             {
@@ -61,13 +74,12 @@ namespace DungeonCore
                 gameOverUI.OnRestart += () => OnRestart?.Invoke();
                 gameOverUI.OnToMenu += () => OnToMenu?.Invoke();
             }
-            // 사망 후에는 ESC 일시정지가 게임오버 화면 위에 겹치지 않도록 막는다
+            // 게임이 끝난 뒤에는 ESC 일시정지가 결과 화면 위에 겹치지 않도록 막는다
             if (pauseMenu != null)
             {
                 pauseMenu.Hide();
                 pauseMenu.Suppressed = true;
             }
-            gameOverUI.Show(depth);
         }
     }
 }

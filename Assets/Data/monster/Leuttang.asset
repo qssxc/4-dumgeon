@@ -13,15 +13,20 @@ MonoBehaviour:
   m_Name: Leuttang
   m_EditorClassIdentifier: Assembly-CSharp::DungeonCore.MonsterData
   monsterName: Leuttang
-  maxHP: 10
+  maxHP: 8
   attack: 3
-  defense: 1
-  speed: 50
+  defense: 0
+  accuracy: 11
+  evasion: 3
+  critChance: 0
+  critMultiplier: 1.5
+  speed: 100
   detectRange: 5
   xpReward: 5
   sprite: {fileID: -1620938677255833284, guid: 90e9beffcd36aab4a9ff3da8ede92767, type: 3}
   behavior: 1
-  actionsPerTurn: 1
+  moveSpeed: 1
+  attackDelay: 1
   attackRange: 2
   projectileColor: {r: 1, g: 0.982764, b: 0.39999998, a: 1}
   idleFrames: []

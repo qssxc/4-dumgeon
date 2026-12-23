@@ -98,9 +98,10 @@ namespace DungeonCore
 
         private void ApplyEntities()
         {
-            // 몬스터/아이템은 "지금 보이는" 칸에 있을 때만 표시
+            // 몬스터/아이템은 "지금 보이는" 칸에 있을 때만 표시. 정신감응 중이면 몬스터는 전부 보인다.
+            bool mindVision = player.Combatant != null && player.Combatant.Status.HasMindVision;
             foreach (var m in MonsterController.All)
-                if (m != null) m.SetSeen(visibleNow.Contains(m.GridPosition));
+                if (m != null) m.SetSeen(mindVision || visibleNow.Contains(m.GridPosition));
 
             foreach (var it in ItemPickup.All)
                 if (it != null) it.SetSeen(visibleNow.Contains(it.GridPosition));
@@ -109,6 +110,9 @@ namespace DungeonCore
             foreach (var d in LockedDoorController.All)
                 if (d != null)
                     d.ApplyVisibility(visibleNow.Contains(d.GridPosition), explored.Contains(d.GridPosition), ExploredDim);
+
+            foreach (var g in GoldPickup.All)
+                if (g != null) g.SetSeen(visibleNow.Contains(g.GridPosition));
 
             // 함정은 지형처럼 취급: 탐지/발동된 함정은 기억(explored)에도 남는다.
             foreach (var t in TrapController.All)
