@@ -85,8 +85,9 @@ namespace DungeonCore
 
         [Header("아이템")]
         [SerializeField] private ItemPickup itemPickupPrefab;
-        [SerializeField] private System.Collections.Generic.List<ItemData> itemPool = new();
-        [SerializeField, Range(0f, 1f)] private float itemSpawnChancePerRoom = 0.35f;
+        [Tooltip("어디서 어떤 아이템이 몇 개 나오는지 정하는 표 (5층 단위 필수 아이템과 풀, 보물방·금고방·상점 풀).")]
+        [SerializeField] private ItemSpawnTable itemTable;
+        private System.Collections.Generic.List<ItemData> allItems = new(); // 이 게임에 나오는 모든 아이템 (감정 배정·콘솔용)
         [Tooltip("층마다 확정으로 놓이는 음식 후보. 굶어 죽지 않도록 최소 공급량을 보장.")]
         [SerializeField] private System.Collections.Generic.List<ItemData> foodPool = new();
         [SerializeField] private int foodPerFloor = 1;
@@ -150,7 +151,10 @@ namespace DungeonCore
 
             // 새 게임 시작 시 한 번만 초기화 - 층 전환마다 다시 부르면 감정 상태가 리셋되므로
             // GenerateLevel()이 아니라 여기(최초 1회만 실행되는 Start)에 둔다.
-            IdentifyManager.CreateNew(itemPool, appearances);
+            if (itemTable != null) allItems = itemTable.AllItems();
+            else Debug.LogWarning("itemTable이 비어 있어 식량과 열쇠 말고는 아이템이 나오지 않습니다. DungeonBootstrap 인스펙터에서 지정하세요.");
+            allItems = allItems.Union(foodPool.Where(f => f != null)).ToList();
+            IdentifyManager.CreateNew(allItems, appearances);
             if (keyItem == null) keyItem = KeyData.CreateDefault();
 
             runSeed = fixedRunSeed != 0 ? fixedRunSeed : new System.Random().Next(1, int.MaxValue);
@@ -373,18 +377,29 @@ namespace DungeonCore
             {
                 RequirePlayer();
                 int idx = int.Parse(args[0]);
-                if (idx < 0 || idx >= itemPool.Count) { devConsole.Print("잘못된 번호 (items로 목록 확인)"); return; }
-                var inst = ItemInstance.Create(itemPool[idx], 1);
+                if (idx < 0 || idx >= allItems.Count) { devConsole.Print("잘못된 번호 (items로 목록 확인)"); return; }
+                var inst = ItemInstance.Create(allItems[idx], 1);
                 if (currentPlayer.Inventory.TryAdd(inst))
-                    devConsole.Print($"지급: {itemPool[idx].itemName}");
+                    devConsole.Print($"지급: {allItems[idx].itemName}");
                 else
                     devConsole.Print("인벤토리가 가득 참");
             });
 
             devConsole.RegisterCommand("items", "지급 가능한 아이템 목록(번호)", _ =>
             {
-                for (int i = 0; i < itemPool.Count; i++)
-                    devConsole.Print($"  {i}: {itemPool[i].itemName}");
+                for (int i = 0; i < allItems.Count; i++)
+                    devConsole.Print($"  {i}: {allItems[i].itemName}");
+            });
+
+            devConsole.RegisterCommand("loot", "이 층이 속한 구역의 층별 아이템 출력 (일반 방만, 보물방·금고방·상점 제외)", _ =>
+            {
+                if (itemTable == null) { devConsole.Print("아이템 표가 없음"); return; }
+                int depth = itemTable.FirstDepthOfSection(currentDepth);
+                foreach (var items in itemTable.PlanSection(runSeed, currentDepth))
+                {
+                    devConsole.Print($"{(depth == currentDepth ? ">" : " ")} {depth}층: {string.Join(", ", items.Select(i => i.itemName))}");
+                    depth++;
+                }
             });
 
             devConsole.RegisterCommand("spawn", "플레이어 주변에 몬스터 스폰. 예: spawn 3", args =>
@@ -469,12 +484,15 @@ namespace DungeonCore
             // 스폰 위치는 SpawnPlanner가 정하고, 여기서는 어떤 몬스터/아이템인지 골라 생성만 한다.
             // 생성과 다른 난수열을 쓰도록 층 seed에서 파생 - 같은 seed면 스폰도 똑같이 재현된다.
             spawnRng = new DungeonRandom(dungeon.Seed ^ SpawnSeedSalt);
+            var floorItems = itemPickupPrefab != null && itemTable != null
+                ? itemTable.FloorItems(runSeed, currentDepth)
+                : new List<ItemData>();
             var plan = SpawnPlanner.Plan(dungeon, new SpawnRules
             {
                 MonsterCount = floorMonsterCount,
                 TrapCount = trapPrefab != null && trapPool.Count > 0 ? trapCount : 0,
                 FoodCount = itemPickupPrefab != null && foodPool.Count > 0 ? foodPerFloor : 0,
-                ItemChancePerRoom = itemSpawnChancePerRoom,
+                ItemCount = floorItems.Count,
                 EntranceSafeRadius = entranceSafeRadius,
                 GoldPileCount = goldPilesPerFloor,
                 ReservedRoom = currentShopRoom,
@@ -482,7 +500,7 @@ namespace DungeonCore
 
             SpawnMonsters(plan, dungeon.Map, spawnRng);
             currentBoss = bossFloor ? SpawnBoss(dungeon, plan, spawnRng) : null;
-            SpawnItems(plan, spawnRng);
+            SpawnItems(plan, floorItems, spawnRng);
             SpawnFood(plan, spawnRng);
             SpawnKeys(plan);
             SpawnGold(plan, spawnRng);
@@ -716,13 +734,24 @@ namespace DungeonCore
             cam.transform.position = new Vector3(playerTransform.position.x, playerTransform.position.y, -10f);
         }
 
-        private void SpawnItems(SpawnPlan plan, DungeonRandom rng)
+        /// <summary>일반 방에는 구역 단위로 나눠 둔 이 층의 아이템을, 보물방·금고방에는 그 방의 풀에서 뽑은 아이템을 놓는다.</summary>
+        private void SpawnItems(SpawnPlan plan, List<ItemData> floorItems, DungeonRandom rng)
         {
-            if (itemPickupPrefab == null || itemPool.Count == 0) return;
-            foreach (var pos in plan.Items)
+            if (itemPickupPrefab == null || itemTable == null) return;
+
+            if (plan.Items.Count < floorItems.Count)
+                Debug.LogWarning($"{currentDepth}층에 자리가 모자라 아이템 {floorItems.Count}개 중 {plan.Items.Count}개만 놓았습니다.");
+            for (int i = 0; i < plan.Items.Count; i++)
+                Instantiate(itemPickupPrefab).Init(ItemInstance.Create(floorItems[i], 1), plan.Items[i]);
+
+            foreach (var spots in plan.RewardItems.GroupBy(r => r.room, r => r.position))
             {
-                var itemData = itemPool[rng.Range(0, itemPool.Count)];
-                Instantiate(itemPickupPrefab).Init(ItemInstance.Create(itemData, 1), pos);
+                var pool = itemTable.RewardPool(spots.Key);
+                if (pool == null) continue;
+                var positions = spots.ToList();
+                var rewards = pool.Draw(positions.Count, rng);
+                for (int i = 0; i < rewards.Count; i++)
+                    Instantiate(itemPickupPrefab).Init(ItemInstance.Create(rewards[i], 1), positions[i]);
             }
         }
 
@@ -778,7 +807,7 @@ namespace DungeonCore
 
         /// <summary>
         /// 상점 상품 진열: 방 안쪽(가장자리 1칸 제외)에 격자로 배치. 음식 1개 확정,
-        /// 나머지는 아이템 풀에서 중복 없이 뽑는다(풀이 작으면 중복 허용).
+        /// 나머지는 상점 풀에서 중복 없이 뽑는다(풀이 작으면 중복 허용).
         /// </summary>
         private void SpawnShopStock(DungeonMap map, DungeonRandom rng)
         {
@@ -800,13 +829,8 @@ namespace DungeonCore
             var food = foodPool.Where(f => f != null).ToList();
             if (food.Count > 0) stock.Add(food[rng.Range(0, food.Count)]);
 
-            var pool = itemPool.Where(i => i != null && !stock.Contains(i)).ToList();
-            rng.Shuffle(pool);
-            for (int i = 0; stock.Count < count && pool.Count > 0; i++)
-            {
-                if (i < pool.Count) stock.Add(pool[i]);
-                else stock.Add(pool[rng.Range(0, pool.Count)]); // 풀이 상품 수보다 작으면 중복 허용
-            }
+            if (itemTable != null && itemTable.ShopPool != null)
+                stock.AddRange(itemTable.ShopPool.Draw(count - stock.Count, rng));
 
             for (int i = 0; i < stock.Count && i < count; i++)
             {

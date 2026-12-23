@@ -40,12 +40,13 @@ namespace DungeonCore.Tests
             var d = new DungeonGenerator().Generate(new GenerationSettings(), seed, depth: 1 + seed % 20);
             var plan = SpawnPlanner.Plan(d, new SpawnRules
             {
-                FoodCount = 1, ItemChancePerRoom = 0.35f, GoldPileCount = 4, EntranceSafeRadius = 4,
+                FoodCount = 1, ItemCount = 3, GoldPileCount = 4, EntranceSafeRadius = 4, // 아이템 표(ItemSpawnTable)는 층당 약 3개
             }, new DungeonRandom(seed));
 
             var pos = d.Entrance.Center;
             var unseen = MapAnalysis.Reachable(d.Map, pos);
-            var pickups = plan.Items.Concat(plan.Food).Concat(plan.Gold).Concat(plan.TreasureGold).Concat(plan.Keys)
+            var pickups = plan.Items.Concat(plan.RewardItems.Select(r => r.position))
+                .Concat(plan.Food).Concat(plan.Gold).Concat(plan.TreasureGold).Concat(plan.Keys)
                 .Where(unseen.Contains).ToHashSet();
 
             for (int turns = 0; ; turns++)

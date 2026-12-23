@@ -571,26 +571,7 @@ MonoBehaviour:
   trapCount: 6
   trapDetectionRadius: 2
   itemPickupPrefab: {fileID: 1338294735623707315, guid: b57c4934094066845bf9092ba0481ee8, type: 3}
-  itemPool:
-  - {fileID: 11400000, guid: 46238dd2acad324419ed7d8bc805ff96, type: 2}
-  - {fileID: 11400000, guid: a9fd6862f6518fc44bb6980ae7ae06c9, type: 2}
-  - {fileID: 11400000, guid: f157f9fd78bce0f4e8268d9eaff5d131, type: 2}
-  - {fileID: 11400000, guid: ea864aaff0098d143bf92bb3b3778e45, type: 2}
-  - {fileID: 11400000, guid: 3569ca546eabc1a4f8526510eb08b054, type: 2}
-  - {fileID: 11400000, guid: 2d77e317201503f41a61946207e5d6b5, type: 2}
-  - {fileID: 11400000, guid: 1f70adb4d8dda714fa33f1d06a3c9cab, type: 2}
-  - {fileID: 11400000, guid: 2e8e5acd9d5d41ecb6185c2f231ead9f, type: 2}
-  - {fileID: 11400000, guid: 9a31d021086240e6b4b5b9311c40b80a, type: 2}
-  - {fileID: 11400000, guid: 6bc007dea0d44f55966dc0b4b3b192bf, type: 2}
-  - {fileID: 11400000, guid: ccf7f5602bf4448ab37e1120baf095a9, type: 2}
-  - {fileID: 11400000, guid: 6901ed4276fa4a08a250868fd8da0adb, type: 2}
-  - {fileID: 11400000, guid: 664b419af7014c8faee6d0299e152378, type: 2}
-  - {fileID: 11400000, guid: 6e040b2e29864e4099e3a80bcd08a12c, type: 2}
-  - {fileID: 11400000, guid: 8860885d29e44052bc39c1a42bc1abab, type: 2}
-  - {fileID: 11400000, guid: 42ae8666177f4ea8956a1f83a238d965, type: 2}
-  - {fileID: 11400000, guid: 7c40d0123efc4a22a0af4780da7b2412, type: 2}
-  - {fileID: 11400000, guid: f61e33704eca4ac69288ddf4319e3ec3, type: 2}
-  itemSpawnChancePerRoom: 0.35
+  itemTable: {fileID: 11400000, guid: 2766a431585a497ea7d3f87253573622, type: 2}
   foodPool:
   - {fileID: 11400000, guid: 2e8e5acd9d5d41ecb6185c2f231ead9f, type: 2}
   foodPerFloor: 1

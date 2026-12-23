@@ -1,0 +1,80 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+
+namespace DungeonCore.Tests
+{
+    /// <summary>
+    /// 실제 아이템 표와 풀 에셋에 빈 칸이나 말이 안 되는 개수가 없는지 확인한다.
+    /// (아이템 타입은 Assembly-CSharp에 있어 테스트에서 직접 쓸 수 없으므로 SerializedObject로 읽는다)
+    /// </summary>
+    public class ItemSpawnTableAssetTests
+    {
+        private static SerializedObject LoadTable()
+        {
+            var table = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/Data/itempool/ItemSpawnTable.asset");
+            Assert.IsNotNull(table, "아이템 표 에셋을 찾을 수 없음");
+            return new SerializedObject(table);
+        }
+
+        private static List<SerializedProperty> Elements(SerializedObject asset, string arrayName)
+        {
+            var array = asset.FindProperty(arrayName);
+            return Enumerable.Range(0, array.arraySize).Select(array.GetArrayElementAtIndex).ToList();
+        }
+
+        private static Object Reference(SerializedProperty owner, string name) => owner.FindPropertyRelative(name).objectReferenceValue;
+        private static int Int(SerializedProperty owner, string name) => owner.FindPropertyRelative(name).intValue;
+
+        [Test]
+        public void RequiredItems_IncludeHealAndStrength_WithoutEmptySlots()
+        {
+            var required = Elements(LoadTable(), "requiredItems");
+            foreach (var r in required)
+            {
+                Assert.IsNotNull(Reference(r, "item"), "필수 아이템에 빈 칸이 있음");
+                Assert.Greater(Int(r, "count"), 0, Reference(r, "item").name);
+            }
+
+            var names = required.Select(r => Reference(r, "item").name).ToList();
+            CollectionAssert.AllItemsAreUnique(names, "같은 필수 아이템이 두 줄에 나뉘어 있음");
+            CollectionAssert.IsSubsetOf(new[] { "Heal", "Strength" }, names);
+        }
+
+        [Test]
+        public void PoolDraws_HaveAPoolAndAValidRange()
+        {
+            foreach (var d in Elements(LoadTable(), "poolDraws"))
+            {
+                var pool = Reference(d, "pool");
+                Assert.IsNotNull(pool, "풀이 비어 있는 줄이 있음");
+                Assert.LessOrEqual(Int(d, "min"), Int(d, "max"), $"{pool.name}: 최소가 최대보다 큼");
+            }
+        }
+
+        [Test]
+        public void SpecialRoomsAndShop_HaveAPool()
+        {
+            var table = LoadTable();
+            foreach (var field in new[] { "treasurePool", "vaultPool", "shopPool" })
+                Assert.IsNotNull(table.FindProperty(field).objectReferenceValue, field);
+        }
+
+        [Test]
+        public void EveryPool_HasItems_WithoutEmptySlotsOrDuplicates()
+        {
+            var paths = AssetDatabase.FindAssets("t:ItemPoolData").Select(AssetDatabase.GUIDToAssetPath).ToList();
+            Assert.IsNotEmpty(paths, "아이템 풀 에셋이 하나도 없음");
+            foreach (var path in paths)
+            {
+                var entries = Elements(new SerializedObject(AssetDatabase.LoadAssetAtPath<ScriptableObject>(path)), "entries");
+                var items = entries.Select(e => Reference(e, "item")).ToList();
+                CollectionAssert.AllItemsAreNotNull(items, $"{path}: 빈 칸이 있음");
+                CollectionAssert.AllItemsAreUnique(items, $"{path}: 같은 아이템이 두 번 들어 있음");
+                Assert.IsTrue(entries.Any(e => e.FindPropertyRelative("weight").floatValue > 0f), $"{path}: 나올 수 있는 아이템이 없음");
+            }
+        }
+    }
+}

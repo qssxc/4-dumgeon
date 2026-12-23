@@ -31,13 +31,13 @@ namespace DungeonCore
         /// <summary>이 방 안에 함정을 스폰해도 되는지.</summary>
         public virtual bool AllowsTraps => true;
 
-        /// <summary>true면 아이템이 확률 판정 없이 반드시 놓인다 (위치는 GetContentSpawnPoints).</summary>
+        /// <summary>
+        /// true면 이 방만의 아이템이 반드시 놓인다 (개수는 RollItemCount, 위치는 GetContentSpawnPoints).
+        /// 대신 층마다 일반 방에 나눠 놓는 아이템(SpawnRules.ItemCount)은 이 방에 오지 않는다.
+        /// </summary>
         public virtual bool GuaranteesItem => false;
 
-        /// <summary>
-        /// 이 방에 아이템이 놓이게 됐을 때 몇 개를 놓을지. 기본 1개이며 난수를 쓰지 않는다
-        /// (난수를 쓰는 방만 스폰 난수열이 달라지도록).
-        /// </summary>
+        /// <summary>GuaranteesItem인 방에 아이템을 몇 개 놓을지. 기본 1개.</summary>
         public virtual int RollItemCount(DungeonRandom rng) => 1;
 
         protected Room(RectInt bounds)
