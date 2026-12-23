@@ -743,6 +743,7 @@ namespace DungeonCore
             for (int y = room.Bounds.yMin; y < room.Bounds.yMax; y++)
             {
                 var pos = new Vector2Int(x, y);
+                if (!dungeon.Map.IsFloor(pos)) continue; // ㄱ자·원형처럼 영역을 꽉 채우지 않는 방의 벽
                 if (dungeon.Doors.Any(d => d.Position == pos)) continue;
                 if (!renderer.TileVisuals.TryGetValue(pos, out var visuals) || visuals.Count == 0) continue;
                 var floor = visuals[0]; // 첫 번째가 바닥 타일
