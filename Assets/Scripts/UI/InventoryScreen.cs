@@ -12,7 +12,7 @@ namespace DungeonCore
     /// 에디터에서 Canvas 계층을 손으로 짤 필요가 없다 (컴포넌트 하나만 붙이면 됨).
     ///
     /// 구성: 왼쪽에 장비 슬롯(무기/방어구/반지1/반지2), 오른쪽에 가방 그리드.
-    /// 조작: I로 열고 닫기, 마우스 클릭 또는 방향키로 슬롯 선택, Enter/재클릭으로 사용/장착.
+    /// 조작: I로 열고 닫기, 마우스 클릭 또는 방향키로 슬롯 선택, Enter/재클릭으로 사용/장착, Q로 버리기.
     /// </summary>
     public class InventoryScreen : MonoBehaviour
     {
@@ -34,7 +34,7 @@ namespace DungeonCore
         private int selectedIndex = -1;
 
         private TextMeshProUGUI titleText;
-        private const string NormalTitle = "인벤토리   (I: 닫기 / 방향키·클릭: 선택 / Enter·재클릭: 사용)";
+        private const string NormalTitle = "인벤토리   (I: 닫기 / 방향키·클릭: 선택 / Enter·재클릭: 사용 / Q: 버리기)";
 
         // ---- 대상 선택 모드 (주문서 등) ----
         /// <summary>대상 아이템을 고르는 중인지. 이 동안 PlayerController/PauseMenu는 입력을 무시한다.</summary>
@@ -88,6 +88,10 @@ namespace DungeonCore
             if (!isOpen) return;
 
             HandleKeyboardNavigation(kb);
+
+            // 대상 선택 중에는 버리지 않으므로, 선택 모드와 함께 쓰는 HandleKeyboardNavigation에 넣지 않는다
+            if (kb != null && kb.qKey.wasPressedThisFrame)
+                DropSelected();
         }
 
         private void Toggle()
@@ -175,7 +179,11 @@ namespace DungeonCore
             int count = player.Inventory.Items.Count;
             if (count == 0) return;
 
-            if (selectedIndex < 0) selectedIndex = 0;
+            if (selectedIndex < 0)
+            {
+                selectedIndex = 0;
+                Refresh(); // 창을 열자마자 Enter·Q를 눌러도 어느 아이템인지 보이도록 바로 강조한다
+            }
 
             if (kb.rightArrowKey.wasPressedThisFrame) MoveSelection(1);
             else if (kb.leftArrowKey.wasPressedThisFrame) MoveSelection(-1);
@@ -209,6 +217,14 @@ namespace DungeonCore
 
             // 실제 사용은 턴 처리 안에서 - 화면 갱신은 HandleTurnCompleted에서
             player.RequestUseItem(item);
+        }
+
+        // 묶음 전체를 버린다 (착용 중인 장비는 벗고 버린다). 사용과 마찬가지로 턴 처리 안에서 일어난다
+        private void DropSelected()
+        {
+            var items = player.Inventory.Items;
+            if (selectedIndex < 0 || selectedIndex >= items.Count) return;
+            player.RequestDropItem(items[selectedIndex]);
         }
 
         // 슬롯 클릭: 처음 클릭은 선택, 이미 선택된 걸 다시 클릭하면 사용

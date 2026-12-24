@@ -443,6 +443,7 @@ namespace DungeonCore
             LockedDoorController.DestroyAll();
 
             MonsterController.Prefab = monsterPrefab; // 능력(분열/소환)이 몬스터를 만들 때 사용
+            ItemPickup.Prefab = itemPickupPrefab;     // 플레이어가 아이템을 버릴 때 사용
 
             var rendererGO = new GameObject("DungeonRenderer");
             var renderer = rendererGO.AddComponent<DungeonRenderer>();
@@ -469,9 +470,8 @@ namespace DungeonCore
                 // HUD/인벤토리/특성/일시정지/메시지 로그 (최초 1회)
                 gameUI.InstallPlayerUI(currentPlayer);
             }
-            currentPlayer.Init(dungeon.Map, playerStart);
-
             currentStairsPos = dungeon.Exit.StairsPosition;
+            currentPlayer.Init(dungeon.Map, playerStart, currentStairsPos);
 
             // 타일 효과(화염 등) 매니저를 이번 층의 맵/플레이어에 연결
             if (TileEffectManager.Instance == null)

@@ -13,6 +13,9 @@ namespace DungeonCore
         private static readonly List<ItemPickup> all = new();
         public static IReadOnlyList<ItemPickup> All => all;
 
+        /// <summary>플레이어가 버린 아이템을 바닥에 놓을 때 쓰는 프리팹. DungeonBootstrap이 설정.</summary>
+        public static ItemPickup Prefab { get; set; }
+
         public ItemInstance Item { get; private set; }
         public Vector2Int GridPosition { get; private set; }
 
@@ -57,6 +60,9 @@ namespace DungeonCore
             }
             priceLabel.text = $"{Price}G";
         }
+
+        /// <summary>pos에 item을 놓는다. 새로 만들지 않고 받은 인스턴스를 그대로 들고 있어 수량·강화·저주가 유지된다.</summary>
+        public static void Spawn(ItemInstance item, Vector2Int pos) => Instantiate(Prefab).Init(item, pos);
 
         public void Init(ItemInstance item, Vector2Int gridPosition)
         {

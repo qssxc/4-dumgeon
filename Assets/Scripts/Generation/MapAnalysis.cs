@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -122,5 +123,16 @@ namespace DungeonCore
             }
             return steps;
         }
+
+        /// <summary>
+        /// start에서 걸어서 가장 가까운, accept를 만족하는 칸 (start 자신도 후보). 걸음 수가 같으면 대각선보다 옆 칸이 먼저다.
+        /// 벽이나 잠긴 문 너머처럼 걸어서 닿지 못하는 칸은 고르지 않는다. 없으면 null.
+        /// </summary>
+        public static Vector2Int? NearestTile(DungeonMap map, Vector2Int start, Func<Vector2Int, bool> accept) =>
+            Distances(map, start)
+                .OrderBy(t => t.Value).ThenBy(t => GridUtils.ManhattanDistance(start, t.Key))
+                .Where(t => accept(t.Key))
+                .Select(t => (Vector2Int?)t.Key)
+                .FirstOrDefault();
     }
 }

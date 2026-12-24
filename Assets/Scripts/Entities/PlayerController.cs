@@ -78,9 +78,10 @@ namespace DungeonCore
         public Wallet Wallet { get; private set; }
 
         private DungeonMap map;
+        private Vector2Int stairsPosition; // 이번 층의 계단 칸 (버린 아이템이 계단을 덮지 않도록)
 
         // 대기 중인 액션 (입력 시점에 결정, TakeTurn에서 실행)
-        private enum ActionType { None, Move, Attack, UseItem, Throw, Unlock, Wait }
+        private enum ActionType { None, Move, Attack, UseItem, Throw, Unlock, Wait, Drop }
         private ActionType pendingAction = ActionType.None;
         private Vector2Int pendingTarget;
         private Vector2Int pendingMoveDir;  // 이동/공격 방향 (좌우 플립용)
@@ -89,6 +90,7 @@ namespace DungeonCore
         private InventoryScreen inventoryScreen; // 주문서 대상 선택 UI
         private ItemInstance pendingThrowItem;   // 던질 아이템 (조준 확정 시 결정)
         private Vector2Int pendingThrowTarget;   // 던질 목표 타일
+        private ItemInstance pendingDropItem;    // 버릴 아이템
 
         // --- ITurnActor ---
         public int Speed => Mathf.RoundToInt((100 + (Combatant?.SpeedBonus ?? 0) + (Talents?.SpeedBonus ?? 0))
@@ -135,9 +137,10 @@ namespace DungeonCore
             // 나중에 스탯도 반영하려면 여기서 classData.startingHP 등을 사용
         }
 
-        public void Init(DungeonMap dungeonMap, Vector2Int startPos)
+        public void Init(DungeonMap dungeonMap, Vector2Int startPos, Vector2Int stairsPos)
         {
             map = dungeonMap;
+            stairsPosition = stairsPos;
             GridPosition = startPos;
             transform.position = GridUtils.GridToWorld(startPos);
 
@@ -269,7 +272,7 @@ namespace DungeonCore
             StepAutoMove();
         }
 
-        /// <summary>새 행동을 받을 수 있는 때인지. 키 입력(Update)과 대기 버튼(TryWait)이 같은 조건을 쓴다.</summary>
+        /// <summary>새 행동을 받을 수 있는 때인지. 키 입력(Update), 대기 버튼(TryWait), 버리기(RequestDropItem)가 같은 조건을 쓴다.</summary>
         private bool CanTakeInput()
         {
             if (isDead) return false; // 사망하면 입력을 받지 않음
@@ -498,6 +501,68 @@ namespace DungeonCore
             TurnManager.Instance.RequestProcessTurn();
         }
 
+        /// <summary>
+        /// 아이템 버리기 요청 (인벤토리 화면의 버리기 키). 실제로 내려놓는 것은 TakeTurn에서.
+        /// 버릴 수 없으면(벗을 수 없는 저주 장비, 놓을 칸 없음) 이유만 알리고 턴은 쓰지 않는다.
+        /// 요청을 받아들였으면 true.
+        /// </summary>
+        public bool RequestDropItem(ItemInstance item)
+        {
+            if (item == null || !CanTakeInput() || Combatant.Status.IsIncapacitated) return false;
+            if (!CanDrop(item, out _)) return false;
+
+            pendingAction = ActionType.Drop;
+            pendingDropItem = item;
+            TurnManager.Instance.RequestProcessTurn();
+            return true;
+        }
+
+        /// <summary>item을 지금 버릴 수 있는지. 되면 놓을 칸을 tile로 돌려주고, 안 되면 이유를 알린다.</summary>
+        private bool CanDrop(ItemInstance item, out Vector2Int tile)
+        {
+            tile = GridPosition;
+            if (item.isCursed && Equipment.IsEquipped(item))
+            {
+                MessageLog.Post($"{item.DisplayName}은(는) 저주받아 벗을 수 없으니 버릴 수도 없다!", MessageLog.Bad);
+                return false;
+            }
+
+            var nearest = MapAnalysis.NearestTile(map, GridPosition, IsEmptyTile);
+            if (nearest == null)
+            {
+                MessageLog.Post("내려놓을 빈 칸이 없어 버릴 수 없다.", MessageLog.Bad);
+                return false;
+            }
+            tile = nearest.Value;
+            return true;
+        }
+
+        /// <summary>버린 아이템을 놓을 수 있는 빈 칸인지. 한 칸에 하나만 놓고, 계단과 함정·몬스터가 있는 칸은 피한다.</summary>
+        private bool IsEmptyTile(Vector2Int pos) =>
+            pos != stairsPosition
+            && ItemPickup.FindAt(pos) == null // 상점 상품도 ItemPickup이다
+            && GoldPickup.FindAt(pos) == null
+            && TrapController.FindAt(pos) == null
+            && MonsterController.FindAt(pos) == null;
+
+        /// <summary>
+        /// 버리기 실행 (TakeTurn 안에서 호출). 착용 중이면 벗고, 묶음째 바닥에 내려놓는다.
+        /// 줍기는 이동을 마쳤을 때만 일어나므로 발밑에 놓아도 곧바로 다시 줍지 않는다.
+        /// </summary>
+        private void ExecuteDrop(ItemInstance item)
+        {
+            // 요청~실행 사이에 아이템이 사라졌거나 버릴 수 없게 됐으면 취소
+            if (item == null || !System.Linq.Enumerable.Contains(Inventory.Items, item)) return;
+            if (!CanDrop(item, out var tile)) return;
+
+            Equipment.UnequipItem(item); // 착용 중이 아니면 아무 일도 없다
+            Inventory.RemoveStack(item);
+            ItemPickup.Spawn(item, tile);
+
+            string where = tile == GridPosition ? "" : " - 발밑에 자리가 없어 가까운 빈 칸에 놓았다.";
+            MessageLog.Post($"버림: {item.DisplayName} (x{item.quantity}){where}");
+        }
+
         private Vector2Int ReadDirectionInput()
         {
             var kb = Keyboard.current;
@@ -577,6 +642,7 @@ namespace DungeonCore
                 pendingThrowItem = null;
                 pendingUseItem = null;
                 pendingUseTarget = null;
+                pendingDropItem = null;
                 if (st.IsIncapacitated)
                     MessageLog.Post(st.IsFrozen ? "몸이 얼어붙어 움직일 수 없다!" : "몸이 마비되어 움직일 수 없다!", MessageLog.Bad);
                 else
@@ -661,6 +727,11 @@ namespace DungeonCore
                         pendingUseItem.Use(this, pendingUseTarget);
                     pendingUseItem = null;
                     pendingUseTarget = null;
+                    break;
+
+                case ActionType.Drop:
+                    ExecuteDrop(pendingDropItem);
+                    pendingDropItem = null;
                     break;
             }
 

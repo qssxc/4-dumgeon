@@ -65,6 +65,35 @@ namespace DungeonCore.Tests
         }
 
         [Test]
+        public void NearestTile_IsOwnTile_ThenSides_ThenDiagonal_ThenNone()
+        {
+            // 한자리에서 아이템을 계속 버릴 때처럼, 고른 칸을 하나씩 채워 나간다
+            var map = MakeMap("..", "..");
+            var taken = new List<Vector2Int>();
+            while (MapAnalysis.NearestTile(map, V(0, 0), t => !taken.Contains(t)) is { } tile) taken.Add(tile);
+
+            Assert.AreEqual(4, taken.Count, "빈 칸이 없으면 null이어야 멈춘다");
+            Assert.AreEqual(V(0, 0), taken[0]);
+            CollectionAssert.AreEquivalent(new[] { V(1, 0), V(0, 1) }, taken.GetRange(1, 2));
+            Assert.AreEqual(V(1, 1), taken[3]);
+        }
+
+        [Test]
+        public void NearestTile_IsMeasuredOnFoot_AndNeverBehindALockedDoor()
+        {
+            // (0,2)는 바로 두 칸 위지만 벽을 돌아 6걸음, (3,0)은 3걸음
+            var map = MakeMap(
+                "....",
+                "###.",
+                "....");
+            Assert.AreEqual(V(3, 0), MapAnalysis.NearestTile(map, V(0, 0), t => t == V(0, 2) || t == V(3, 0)));
+            Assert.AreEqual(V(0, 2), MapAnalysis.NearestTile(map, V(0, 0), t => t == V(0, 2)));
+
+            map.SetBlocked(V(3, 1));
+            Assert.IsNull(MapAnalysis.NearestTile(map, V(0, 0), t => t == V(0, 2)));
+        }
+
+        [Test]
         public void FindChokepoints_OneWideCorridor_InnerTilesAreChokepoints()
         {
             var map = MakeMap(".....");

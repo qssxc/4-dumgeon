@@ -20,6 +20,7 @@ namespace DungeonCore
         private Image iconImage;
         private TextMeshProUGUI labelText;
         private Action<int> onClick;
+        private string emptyLabel; // 비어 있을 때 보일 글자 (장비 칸은 "무기" 등, 가방 칸은 없음)
 
         private static readonly Color NormalColor = new Color(0.15f, 0.15f, 0.18f, 0.9f);
         private static readonly Color SelectedColor = new Color(0.35f, 0.5f, 0.7f, 0.95f);
@@ -33,6 +34,7 @@ namespace DungeonCore
             var slot = go.AddComponent<SlotView>();
             slot.Index = index;
             slot.onClick = onClick;
+            slot.emptyLabel = emptyLabel;
 
             var rt = go.GetComponent<RectTransform>();
             rt.sizeDelta = size;
@@ -79,6 +81,7 @@ namespace DungeonCore
             if (item == null)
             {
                 iconImage.enabled = false;
+                labelText.text = emptyLabel; // 버리거나 다 쓴 아이템의 이름이 남지 않도록
                 background.color = NormalColor;
                 return;
             }
