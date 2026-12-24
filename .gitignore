@@ -105,3 +105,8 @@ InitTestScene*.unity*
 
 # Auto-generated scenes by play mode tests
 /[Aa]ssets/[Ii]nit[Tt]est[Ss]cene*.unity*
+
+/[Aa]ssets/Font/Galmuri11-Regular.asset
+/[Aa]ssets/Font/Galmuri11-Regular.asset.meta
+
+/KenneySources/
