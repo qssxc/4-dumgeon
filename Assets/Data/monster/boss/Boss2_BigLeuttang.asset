@@ -13,10 +13,10 @@ MonoBehaviour:
   m_Name: Boss2_BigLeuttang
   m_EditorClassIdentifier: Assembly-CSharp::DungeonCore.MonsterData
   monsterName: Big Leuttang
-  maxHP: 35
-  attack: 5
+  maxHP: 90
+  attack: 9
   defense: 2
-  accuracy: 11
+  accuracy: 17
   evasion: 3
   critChance: 0
   critMultiplier: 1.5

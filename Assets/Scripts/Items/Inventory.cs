@@ -52,6 +52,9 @@ namespace DungeonCore
             if (item.quantity <= 0) items.Remove(item);
         }
 
+        /// <summary>묶음째 꺼낸다. Remove와 달리 수량을 줄이지 않아 꺼낸 item을 바닥에 놓는 등 그대로 쓸 수 있다.</summary>
+        public void RemoveStack(ItemInstance item) => items.Remove(item);
+
         /// <summary>조건에 맞는 아이템을 전부 꺼낸다. 꺼낸 개수(수량 합)를 반환.</summary>
         public int RemoveAll(System.Predicate<ItemInstance> match)
         {

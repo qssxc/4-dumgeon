@@ -49,10 +49,9 @@ namespace DungeonCore
             for (int dy = -radius; dy <= radius; dy++)
             {
                 var pos = new Vector2Int(p.x + dx, p.y + dy);
-                if (GridUtils.ChebyshevDistance(p, pos) > radius) continue;
                 if (!tiles.ContainsKey(pos)) continue; // 그 자리에 그려진 게 없음
 
-                if (pos == p || GridUtils.HasLineOfSight(map, p, pos))
+                if (CanSee(pos))
                 {
                     visibleNow.Add(pos);
                     explored.Add(pos);
@@ -61,6 +60,14 @@ namespace DungeonCore
 
             ApplyTiles();
             ApplyEntities();
+        }
+
+        /// <summary>플레이어가 지금 서 있는 곳에서 그 칸이 보이는지 (반경 안이고 직선에 벽이나 문이 없음).</summary>
+        public bool CanSee(Vector2Int pos)
+        {
+            Vector2Int p = player.GridPosition;
+            if (GridUtils.ChebyshevDistance(p, pos) > radius) return false;
+            return pos == p || GridUtils.HasLineOfSight(map, p, pos);
         }
 
         private void ApplyTiles()

@@ -13,10 +13,10 @@ MonoBehaviour:
   m_Name: Boss3_BigSigyang
   m_EditorClassIdentifier: Assembly-CSharp::DungeonCore.MonsterData
   monsterName: Big Sigyang
-  maxHP: 45
-  attack: 5
+  maxHP: 140
+  attack: 11
   defense: 2
-  accuracy: 9
+  accuracy: 22
   evasion: 5
   critChance: 0
   critMultiplier: 1.5

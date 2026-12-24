@@ -31,11 +31,11 @@ namespace DungeonCore
         /// <summary>
         /// 장비를 착용. 무기/방어구는 기존 것을 교체(반환), 반지는 빈 손 우선,
         /// 둘 다 차 있으면 첫 번째 손 것을 교체해 반환한다.
-        /// 착용하는 순간 저주 여부가 드러난다.
+        /// 착용하는 순간 강화 수치와 저주 여부가 드러난다.
         /// </summary>
         public ItemInstance Equip(ItemInstance item)
         {
-            item.curseKnown = true;
+            item.RevealEquipment();
 
             switch (item.data.itemType)
             {

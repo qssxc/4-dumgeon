@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b2f90d62d2374d34989e5f912f0c385a, type: 3}
+  m_Name: ItemSpawnTable
+  m_EditorClassIdentifier: Assembly-CSharp::DungeonCore.ItemSpawnTable
+  floorsPerSection: 5
+  requiredItems:
+  - item: {fileID: 11400000, guid: 46238dd2acad324419ed7d8bc805ff96, type: 2}
+    count: 3
+    firstFloors: 0
+    onlySection: 0
+  - item: {fileID: 11400000, guid: a9fd6862f6518fc44bb6980ae7ae06c9, type: 2}
+    count: 2
+    firstFloors: 0
+    onlySection: 0
+  - item: {fileID: 11400000, guid: 7d9a44731e3c4d0fa7218d982e0be31d, type: 2}
+    count: 3
+    firstFloors: 4
+    onlySection: 0
+  - item: {fileID: 11400000, guid: 2e8e5acd9d5d41ecb6185c2f231ead9f, type: 2}
+    count: 1
+    firstFloors: 0
+    onlySection: 0
+  - item: {fileID: 11400000, guid: ea864aaff0098d143bf92bb3b3778e45, type: 2}
+    count: 1
+    firstFloors: 2
+    onlySection: 4
+  - item: {fileID: 11400000, guid: 2d77e317201503f41a61946207e5d6b5, type: 2}
+    count: 1
+    firstFloors: 2
+    onlySection: 4
+  poolDraws:
+  - pool: {fileID: 11400000, guid: 56e1ab1632024fe8b6990b1fd166bc26, type: 2}
+    min: 2
+    max: 3
+  - pool: {fileID: 11400000, guid: 0e770729cf1a41bcb2c80b2507e03416, type: 2}
+    min: 3
+    max: 5
+  - pool: {fileID: 11400000, guid: 7a27bd904d9847baac3d8402dcf0c476, type: 2}
+    min: 1
+    max: 1
+  - pool: {fileID: 11400000, guid: c9ee763af50e44c7a43f1636779546f1, type: 2}
+    min: 1
+    max: 1
+  treasurePool: {fileID: 11400000, guid: 7a27bd904d9847baac3d8402dcf0c476, type: 2}
+  vaultPool: {fileID: 11400000, guid: fafdb51fc27f4cbfbea8ca395b99c215, type: 2}
+  shopPool: {fileID: 11400000, guid: 698b1cecbf2646d9b73d05d23135cbd5, type: 2}

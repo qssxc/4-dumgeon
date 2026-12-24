@@ -20,6 +20,7 @@ namespace DungeonCore
         private Image iconImage;
         private TextMeshProUGUI labelText;
         private Action<int> onClick;
+        private string emptyLabel; // 비어 있을 때 보일 글자 (장비 칸은 "무기" 등, 가방 칸은 없음)
 
         private static readonly Color NormalColor = new Color(0.15f, 0.15f, 0.18f, 0.9f);
         private static readonly Color SelectedColor = new Color(0.35f, 0.5f, 0.7f, 0.95f);
@@ -33,6 +34,7 @@ namespace DungeonCore
             var slot = go.AddComponent<SlotView>();
             slot.Index = index;
             slot.onClick = onClick;
+            slot.emptyLabel = emptyLabel;
 
             var rt = go.GetComponent<RectTransform>();
             rt.sizeDelta = size;
@@ -60,7 +62,7 @@ namespace DungeonCore
             slot.labelText.fontSize = 11;
             slot.labelText.alignment = TextAlignmentOptions.Bottom;
             slot.labelText.color = Color.white;
-            slot.labelText.enableWordWrapping = false;
+            slot.labelText.enableWordWrapping = true; // 긴 이름은 칸 안에서 위로 줄을 늘린다 (옆 칸을 덮지 않게)
             slot.labelText.overflowMode = TextOverflowModes.Overflow;
             slot.labelText.text = emptyLabel;
             var labelRt = labelGO.GetComponent<RectTransform>();
@@ -79,6 +81,7 @@ namespace DungeonCore
             if (item == null)
             {
                 iconImage.enabled = false;
+                labelText.text = emptyLabel; // 버리거나 다 쓴 아이템의 이름이 남지 않도록
                 background.color = NormalColor;
                 return;
             }
@@ -102,9 +105,12 @@ namespace DungeonCore
             }
 
             string qty = item.data.stackable && item.quantity > 1 ? $" x{item.quantity}" : "";
-            labelText.text = $"{item.DisplayName}{qty}";
+            labelText.text = KeepWordsWhole($"{item.DisplayName}{qty}");
             background.color = isEquipped ? EquippedTint : NormalColor;
         }
+
+        /// <summary>TMP는 한글을 글자 사이 아무 데서나 줄바꿈하므로, 띄어쓰기에서만 바뀌도록 단어마다 묶는다.</summary>
+        private static string KeepWordsWhole(string text) => $"<nobr>{text.Replace(" ", "</nobr> <nobr>")}</nobr>";
 
         /// <summary>선택 상태를 반영해 배경색 갱신 (아이템/장착 상태와 함께 재계산).</summary>
         public void Refresh(bool isSelected, bool isEquipped)

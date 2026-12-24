@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -102,21 +103,36 @@ namespace DungeonCore
         }
 
         /// <summary>start에서 avoid 칸을 밟지 않고 이동해서 닿는 칸 전부.</summary>
-        public static HashSet<Vector2Int> Reachable(DungeonMap map, Vector2Int start, ISet<Vector2Int> avoid = null)
+        public static HashSet<Vector2Int> Reachable(DungeonMap map, Vector2Int start, ISet<Vector2Int> avoid = null) =>
+            new HashSet<Vector2Int>(Distances(map, start, avoid).Keys);
+
+        /// <summary>start에서 avoid 칸을 밟지 않고 걸어서 닿는 칸마다의 최소 걸음 수 (start는 0). 닿지 못하는 칸은 들어 있지 않다.</summary>
+        public static Dictionary<Vector2Int, int> Distances(DungeonMap map, Vector2Int start, ISet<Vector2Int> avoid = null)
         {
-            var visited = new HashSet<Vector2Int>();
-            if (!CanEnter(map, start, avoid)) return visited;
+            var steps = new Dictionary<Vector2Int, int>();
+            if (!CanEnter(map, start, avoid)) return steps;
 
             var queue = new Queue<Vector2Int>();
-            visited.Add(start);
+            steps[start] = 0;
             queue.Enqueue(start);
             while (queue.Count > 0)
             {
                 var cur = queue.Dequeue();
                 foreach (var n in Neighbors(map, cur, avoid))
-                    if (visited.Add(n)) queue.Enqueue(n);
+                    if (steps.TryAdd(n, steps[cur] + 1)) queue.Enqueue(n);
             }
-            return visited;
+            return steps;
         }
+
+        /// <summary>
+        /// start에서 걸어서 가장 가까운, accept를 만족하는 칸 (start 자신도 후보). 걸음 수가 같으면 대각선보다 옆 칸이 먼저다.
+        /// 벽이나 잠긴 문 너머처럼 걸어서 닿지 못하는 칸은 고르지 않는다. 없으면 null.
+        /// </summary>
+        public static Vector2Int? NearestTile(DungeonMap map, Vector2Int start, Func<Vector2Int, bool> accept) =>
+            Distances(map, start)
+                .OrderBy(t => t.Value).ThenBy(t => GridUtils.ManhattanDistance(start, t.Key))
+                .Where(t => accept(t.Key))
+                .Select(t => (Vector2Int?)t.Key)
+                .FirstOrDefault();
     }
 }
