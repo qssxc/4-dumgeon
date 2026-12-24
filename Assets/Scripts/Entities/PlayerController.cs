@@ -845,10 +845,11 @@ namespace DungeonCore
                 return;
             }
 
+            int quantity = pickup.Item.quantity; // TryAdd가 가진 묶음에 합친 만큼 줄이므로 미리 적어 둔다
             if (Inventory.TryAdd(pickup.Item))
             {
-                Debug.Log($"{pickup.Item.DisplayName} 획득 (x{pickup.Item.quantity})");
-                MessageLog.Post($"획득: {pickup.Item.DisplayName} (x{pickup.Item.quantity})", MessageLog.Good);
+                Debug.Log($"{pickup.Item.DisplayName} 획득 (x{quantity})");
+                MessageLog.Post($"획득: {pickup.Item.DisplayName} (x{quantity})", MessageLog.Good);
                 Destroy(pickup.gameObject);
             }
             else

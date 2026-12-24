@@ -141,7 +141,7 @@ namespace DungeonCore
                 {
                     var removed = user.Equipment.UnequipItem(this);
                     if (removed == null)
-                        Debug.Log($"{DisplayName}은(는) 저주받아 벗을 수 없다!");
+                        MessageLog.Post($"{DisplayName}은(는) 저주받아 벗을 수 없다!", MessageLog.Bad);
                     else
                         Debug.Log($"{DisplayName} 해제");
                     return true;
@@ -152,7 +152,7 @@ namespace DungeonCore
                 if (blocker != null)
                 {
                     blocker.curseKnown = true;
-                    Debug.Log($"{blocker.DisplayName}이(가) 저주받아 벗을 수 없어 교체 불가!");
+                    MessageLog.Post($"{blocker.DisplayName}이(가) 저주받아 벗을 수 없어 교체 불가!", MessageLog.Bad);
                     return true;
                 }
 
@@ -163,7 +163,7 @@ namespace DungeonCore
                     Debug.Log($"{DisplayName} 장착");
 
                 if (isCursed)
-                    Debug.Log($"장착하는 순간 몸에 달라붙었다... {DisplayName}은(는) 저주받았다!");
+                    MessageLog.Post($"장착하는 순간 몸에 달라붙었다... {DisplayName}은(는) 저주받았다!", MessageLog.Bad);
 
                 Debug.Log($"현재 공격력 {user.Combatant.attack}, 방어력 {user.Combatant.defense}");
                 return true; // 장비는 인벤토리에서 사라지지 않음
