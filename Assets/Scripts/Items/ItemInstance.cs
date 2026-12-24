@@ -96,9 +96,13 @@ namespace DungeonCore
             }
         }
 
-        // 강화 수치가 반영된 실제 장비 보너스. 장비가 아니면 0. 강화 1당 공격/방어 +1.
-        public int EffectiveAttackBonus => (AsEquipment?.attackBonus ?? 0) + (AsEquipment != null ? enhanceLevel : 0);
-        public int EffectiveDefenseBonus => (AsEquipment?.defenseBonus ?? 0) + (AsEquipment != null ? enhanceLevel : 0);
+        // 강화 수치가 반영된 실제 장비 보너스. 장비가 아니면 0.
+        // 강화는 원래 가진 능력치에만 1당 +1 (힘반지는 공격만, 수호반지는 방어만). 반지는 공격과 방어가 모두
+        // 합산되므로, 없는 능력치까지 올리면 강화 한 번에 무기나 방어구의 두 배를 얻게 된다.
+        public int EffectiveAttackBonus => WithEnhance(AsEquipment?.attackBonus ?? 0);
+        public int EffectiveDefenseBonus => WithEnhance(AsEquipment?.defenseBonus ?? 0);
+
+        private int WithEnhance(int bonus) => bonus != 0 ? bonus + enhanceLevel : 0;
 
         /// <summary>이 아이템을 감정 상태로 확정 (사용, 감정 스크롤 등에서 호출).</summary>
         public void Identify()
