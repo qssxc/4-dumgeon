@@ -6,7 +6,7 @@ namespace DungeonCore
 {
     /// <summary>
     /// 게임 씬의 UI 구성 담당. DungeonBootstrap은 "언제" 붙일지만 알리고,
-    /// 어떤 화면(HUD/인벤토리/특성/일시정지/게임오버/메시지 로그)을 어떻게 붙이는지는 여기서 처리한다.
+    /// 어떤 화면(HUD/대기 버튼/인벤토리/특성/일시정지/게임오버/메시지 로그)을 어떻게 붙이는지는 여기서 처리한다.
     /// 재시작/메인메뉴 같은 씬 전환은 이벤트로 Bootstrap에 넘긴다.
     /// </summary>
     public class GameUIInstaller : MonoBehaviour
@@ -32,6 +32,9 @@ namespace DungeonCore
 
             var hud = player.gameObject.AddComponent<PlayerHUD>();
             hud.player = player;
+
+            var waitButton = player.gameObject.AddComponent<WaitButton>();
+            waitButton.player = player;
 
             var talentScreen = player.gameObject.AddComponent<TalentScreen>();
             talentScreen.player = player;

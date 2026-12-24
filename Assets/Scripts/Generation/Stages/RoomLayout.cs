@@ -22,7 +22,7 @@ namespace DungeonCore
         /// <summary>방 사이 연결 (트리 + LoopStage가 추가한 루프).</summary>
         public readonly List<RoomEdge> Edges = new();
 
-        /// <summary>통로(TunnelRoom)로 확정된 방.</summary>
+        /// <summary>통로(PassageRoom)로 확정된 방.</summary>
         public readonly HashSet<int> Tunnels = new();
 
         /// <summary>콘텐츠 방(통로가 아닌 방). 추가된 순서를 유지한다 - 난수 소비 순서가 이 순서에 의존.</summary>

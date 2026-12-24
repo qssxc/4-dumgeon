@@ -85,9 +85,10 @@ namespace DungeonCore
         public Wallet Wallet { get; private set; }
 
         private DungeonMap map;
+        private Vector2Int stairsPosition; // 이번 층의 계단 칸 (버린 아이템이 계단을 덮지 않도록)
 
         // 대기 중인 액션 (입력 시점에 결정, TakeTurn에서 실행)
-        private enum ActionType { None, Move, Attack, UseItem, Throw, Unlock }
+        private enum ActionType { None, Move, Attack, UseItem, Throw, Unlock, Wait, Drop }
         private ActionType pendingAction = ActionType.None;
         private Vector2Int pendingTarget;
         private Vector2Int pendingMoveDir;  // 이동/공격 방향 (좌우 플립용)
@@ -96,6 +97,7 @@ namespace DungeonCore
         private InventoryScreen inventoryScreen; // 주문서 대상 선택 UI
         private ItemInstance pendingThrowItem;   // 던질 아이템 (조준 확정 시 결정)
         private Vector2Int pendingThrowTarget;   // 던질 목표 타일
+        private ItemInstance pendingDropItem;    // 버릴 아이템
 
         // --- ITurnActor ---
         public int Speed => Mathf.RoundToInt((100 + (Combatant?.SpeedBonus ?? 0) + (Talents?.SpeedBonus ?? 0))
@@ -142,9 +144,10 @@ namespace DungeonCore
             // 나중에 스탯도 반영하려면 여기서 classData.startingHP 등을 사용
         }
 
-        public void Init(DungeonMap dungeonMap, Vector2Int startPos)
+        public void Init(DungeonMap dungeonMap, Vector2Int startPos, Vector2Int stairsPos)
         {
             map = dungeonMap;
+            stairsPosition = stairsPos;
             GridPosition = startPos;
             transform.position = GridUtils.GridToWorld(startPos);
 
@@ -213,17 +216,14 @@ namespace DungeonCore
 
         private void Update()
         {
-            if (isDead) return; // 사망하면 입력을 받지 않음
-            if (PauseMenu.IsOpen) return; // 일시정지 중에는 입력 차단
-            if (GameOverUI.IsShowing) return; // 클리어 화면 등이 떠 있으면 입력 차단
-            if (TurnManager.Instance == null) return;
-            if (TurnManager.Instance.State != TurnState.WaitingForPlayerInput) return;
+            // 대기 키는 턴이 처리되는 중에도 읽는다 - 자동 이동 중에 눌러도 멈출 수 있게 (대기할 수 있는지는 TryWait이 판단)
+            if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame)
+            {
+                TryWait();
+                return;
+            }
 
-            // 조준 모드 중에는 이동/사용 입력을 막음 (ThrowTargeting이 마우스 입력을 처리)
-            if (throwTargeting != null && throwTargeting.IsAiming) return;
-
-            // 주문서 대상 선택 중에도 막음 (InventoryScreen이 키보드/클릭을 처리)
-            if (InventoryScreen.IsSelecting) return;
+            if (!CanTakeInput()) return;
 
             // 얼었거나 마비면 입력을 받지 않고 그대로 턴을 흘려보낸다 (TakeTurn에서 1턴 소모)
             if (Combatant.Status.IsIncapacitated)
@@ -279,13 +279,44 @@ namespace DungeonCore
             StepAutoMove();
         }
 
+        /// <summary>새 행동을 받을 수 있는 때인지. 키 입력(Update), 대기 버튼(TryWait), 버리기(RequestDropItem)가 같은 조건을 쓴다.</summary>
+        private bool CanTakeInput()
+        {
+            if (isDead) return false; // 사망하면 입력을 받지 않음
+            if (PauseMenu.IsOpen) return false; // 일시정지 중에는 입력 차단
+            if (GameOverUI.IsShowing) return false; // 클리어 화면 등이 떠 있으면 입력 차단
+            if (TurnManager.Instance == null) return false;
+            if (TurnManager.Instance.State != TurnState.WaitingForPlayerInput) return false;
+
+            // 조준 모드 중에는 이동/사용 입력을 막음 (ThrowTargeting이 마우스 입력을 처리)
+            if (throwTargeting != null && throwTargeting.IsAiming) return false;
+
+            // 주문서 대상 선택 중에도 막음 (InventoryScreen이 키보드/클릭을 처리)
+            return !InventoryScreen.IsSelecting;
+        }
+
+        /// <summary>
+        /// 제자리에서 한 턴을 보낸다 (스페이스 키와 대기 버튼 공통). 자동 이동 중이었으면 그 자리에 멈춘다.
+        /// 턴 처리 중이거나 다른 화면이 열려 있는 등 지금 행동할 수 없으면 턴을 쓰지 않고 false.
+        /// </summary>
+        public bool TryWait()
+        {
+            autoPath.Clear();
+            if (!CanTakeInput() || IsScreenOpen || Combatant.Status.IsIncapacitated) return false;
+
+            pendingAction = ActionType.Wait;
+            TurnManager.Instance.RequestProcessTurn();
+            return true;
+        }
+
         /// <summary>키 입력을 가져가는 화면(인벤토리, 특성, 개발 콘솔)이 열려 있는지.</summary>
         private bool IsScreenOpen =>
             DevConsole.IsOpen
             || (inventoryScreen != null && inventoryScreen.IsOpen)
             || (talentScreen != null && talentScreen.IsOpen);
 
-        private bool IsPointerOverUI()
+        /// <summary>마우스가 버튼이나 창 같은 UI 위에 있는지 (이때의 클릭은 타일을 누른 것이 아니다).</summary>
+        public static bool IsPointerOverUI()
         {
             var es = UnityEngine.EventSystems.EventSystem.current;
             return es != null && es.IsPointerOverGameObject();
@@ -477,6 +508,68 @@ namespace DungeonCore
             TurnManager.Instance.RequestProcessTurn();
         }
 
+        /// <summary>
+        /// 아이템 버리기 요청 (인벤토리 화면의 버리기 키). 실제로 내려놓는 것은 TakeTurn에서.
+        /// 버릴 수 없으면(벗을 수 없는 저주 장비, 놓을 칸 없음) 이유만 알리고 턴은 쓰지 않는다.
+        /// 요청을 받아들였으면 true.
+        /// </summary>
+        public bool RequestDropItem(ItemInstance item)
+        {
+            if (item == null || !CanTakeInput() || Combatant.Status.IsIncapacitated) return false;
+            if (!CanDrop(item, out _)) return false;
+
+            pendingAction = ActionType.Drop;
+            pendingDropItem = item;
+            TurnManager.Instance.RequestProcessTurn();
+            return true;
+        }
+
+        /// <summary>item을 지금 버릴 수 있는지. 되면 놓을 칸을 tile로 돌려주고, 안 되면 이유를 알린다.</summary>
+        private bool CanDrop(ItemInstance item, out Vector2Int tile)
+        {
+            tile = GridPosition;
+            if (item.isCursed && Equipment.IsEquipped(item))
+            {
+                MessageLog.Post($"{item.DisplayName}은(는) 저주받아 벗을 수 없으니 버릴 수도 없다!", MessageLog.Bad);
+                return false;
+            }
+
+            var nearest = MapAnalysis.NearestTile(map, GridPosition, IsEmptyTile);
+            if (nearest == null)
+            {
+                MessageLog.Post("내려놓을 빈 칸이 없어 버릴 수 없다.", MessageLog.Bad);
+                return false;
+            }
+            tile = nearest.Value;
+            return true;
+        }
+
+        /// <summary>버린 아이템을 놓을 수 있는 빈 칸인지. 한 칸에 하나만 놓고, 계단과 함정·몬스터가 있는 칸은 피한다.</summary>
+        private bool IsEmptyTile(Vector2Int pos) =>
+            pos != stairsPosition
+            && ItemPickup.FindAt(pos) == null // 상점 상품도 ItemPickup이다
+            && GoldPickup.FindAt(pos) == null
+            && TrapController.FindAt(pos) == null
+            && MonsterController.FindAt(pos) == null;
+
+        /// <summary>
+        /// 버리기 실행 (TakeTurn 안에서 호출). 착용 중이면 벗고, 묶음째 바닥에 내려놓는다.
+        /// 줍기는 이동을 마쳤을 때만 일어나므로 발밑에 놓아도 곧바로 다시 줍지 않는다.
+        /// </summary>
+        private void ExecuteDrop(ItemInstance item)
+        {
+            // 요청~실행 사이에 아이템이 사라졌거나 버릴 수 없게 됐으면 취소
+            if (item == null || !System.Linq.Enumerable.Contains(Inventory.Items, item)) return;
+            if (!CanDrop(item, out var tile)) return;
+
+            Equipment.UnequipItem(item); // 착용 중이 아니면 아무 일도 없다
+            Inventory.RemoveStack(item);
+            ItemPickup.Spawn(item, tile);
+
+            string where = tile == GridPosition ? "" : " - 발밑에 자리가 없어 가까운 빈 칸에 놓았다.";
+            MessageLog.Post($"버림: {item.DisplayName} (x{item.quantity}){where}");
+        }
+
         private Vector2Int ReadDirectionInput()
         {
             var kb = Keyboard.current;
@@ -556,6 +649,7 @@ namespace DungeonCore
                 pendingThrowItem = null;
                 pendingUseItem = null;
                 pendingUseTarget = null;
+                pendingDropItem = null;
                 if (st.IsIncapacitated)
                     MessageLog.Post(st.IsFrozen ? "몸이 얼어붙어 움직일 수 없다!" : "몸이 마비되어 움직일 수 없다!", MessageLog.Bad);
                 else
@@ -564,6 +658,9 @@ namespace DungeonCore
 
             switch (pendingAction)
             {
+                case ActionType.Wait:
+                    break; // 아무것도 하지 않고 턴만 보낸다
+
                 case ActionType.Move:
                     GridPosition = pendingTarget;
                     UpdateFacing(pendingMoveDir);
@@ -637,6 +734,11 @@ namespace DungeonCore
                         pendingUseItem.Use(this, pendingUseTarget);
                     pendingUseItem = null;
                     pendingUseTarget = null;
+                    break;
+
+                case ActionType.Drop:
+                    ExecuteDrop(pendingDropItem);
+                    pendingDropItem = null;
                     break;
             }
 
@@ -751,10 +853,11 @@ namespace DungeonCore
                 return;
             }
 
+            int quantity = pickup.Item.quantity; // TryAdd가 가진 묶음에 합친 만큼 줄이므로 미리 적어 둔다
             if (Inventory.TryAdd(pickup.Item))
             {
-                Debug.Log($"{pickup.Item.DisplayName} 획득 (x{pickup.Item.quantity})");
-                MessageLog.Post($"획득: {pickup.Item.DisplayName} (x{pickup.Item.quantity})", MessageLog.Good);
+                Debug.Log($"{pickup.Item.DisplayName} 획득 (x{quantity})");
+                MessageLog.Post($"획득: {pickup.Item.DisplayName} (x{quantity})", MessageLog.Good);
                 Destroy(pickup.gameObject);
             }
             else

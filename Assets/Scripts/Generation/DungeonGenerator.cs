@@ -6,7 +6,8 @@ namespace DungeonCore
     /// 던전 한 층을 생성한다. 실제 작업은 단계별 클래스(Stages/)가 나눠 맡고,
     /// 이 클래스는 순서대로 호출만 한다:
     ///   LayoutStage(방 배치) → RoleStage(입구/출구/특수방) → LoopStage(루프 연결)
-    ///   → NormalizeStage(좌표 정규화) → BuildStage(Room 생성·문·그리기)
+    ///   → NormalizeStage(좌표 정규화) → ShapeStage(일반 방 모양) → PassageStage(통로 종류)
+    ///   → BuildStage(Room 생성·문·그리기)
     ///
     /// 역할을 루프보다 먼저 정하므로, 특수방은 트리 상태(루프 전)의 문 개수를 보고 배치되고
     /// AllowLoops=false인 특수방은 루프가 붙지 않아 배치 당시 문 개수가 그대로 유지된다.
@@ -36,7 +37,11 @@ namespace DungeonCore
             LoopStage.Apply(layout, settings.extraLoopChance, rng, roles.RoomsWithoutLoops());
             var mapSize = NormalizeStage.Apply(layout, MapMargin);
 
-            var dungeon = BuildStage.Build(layout, roles, mapSize);
+            var shapes = ShapeStage.Assign(layout, roles, RoomShapeCatalog.Create(settings.shapeWeights), rng);
+
+            var passages = PassageStage.Assign(layout, settings.passageWeights, depth, rng);
+
+            var dungeon = BuildStage.Build(layout, roles, mapSize, shapes, passages);
             dungeon.Seed = seed;
             dungeon.Depth = depth;
             return dungeon;

@@ -5,13 +5,13 @@ using UnityEngine;
 
 namespace DungeonCore.Tests
 {
-    /// <summary>MapAnalysis(이동 그래프·길목)와 SpawnPlanner(스폰 위치 규칙) 테스트.</summary>
+    /// <summary>MapAnalysis(이동 그래프·걸음 수·길목)와 SpawnPlanner(스폰 위치 규칙) 테스트.</summary>
     public class SpawnPlannerTests
     {
         private const int SeedCount = 200;
 
         /// <summary>문자열 지도로 맵을 만든다. '.' = 바닥, 그 외 = 벽. 첫 줄이 가장 위(y 최대).</summary>
-        private static DungeonMap MakeMap(params string[] rows)
+        internal static DungeonMap MakeMap(params string[] rows)
         {
             var floor = new HashSet<Vector2Int>();
             for (int r = 0; r < rows.Length; r++)
@@ -39,6 +39,58 @@ namespace DungeonCore.Tests
             // avoid 칸으로는 들어가지 않지만, 바닥이므로 그 옆을 대각선으로 비켜 지나갈 수는 있다
             var avoid = new HashSet<Vector2Int> { V(0, 1) };
             CollectionAssert.AreEquivalent(new[] { V(1, 1) }, MapAnalysis.Neighbors(open, V(0, 0), avoid));
+        }
+
+        [Test]
+        public void Distances_CountStepsAroundWalls()
+        {
+            var d = MapAnalysis.Distances(MakeMap(
+                "...",
+                ".#.",
+                "..."), V(0, 0));
+
+            Assert.AreEqual(8, d.Count);
+            Assert.AreEqual(0, d[V(0, 0)]);
+            Assert.AreEqual(1, d[V(0, 1)]);
+            Assert.AreEqual(2, d[V(2, 1)], "모서리는 대각선으로 돈다");
+            Assert.AreEqual(3, d[V(2, 2)], "가운데 벽은 돌아서 간다");
+        }
+
+        [Test]
+        public void Distances_LeaveOutUnreachableTiles()
+        {
+            var map = MakeMap(".....");
+            map.SetBlocked(V(2, 0));
+            CollectionAssert.AreEquivalent(new[] { V(0, 0), V(1, 0) }, MapAnalysis.Distances(map, V(0, 0)).Keys);
+        }
+
+        [Test]
+        public void NearestTile_IsOwnTile_ThenSides_ThenDiagonal_ThenNone()
+        {
+            // 한자리에서 아이템을 계속 버릴 때처럼, 고른 칸을 하나씩 채워 나간다
+            var map = MakeMap("..", "..");
+            var taken = new List<Vector2Int>();
+            while (MapAnalysis.NearestTile(map, V(0, 0), t => !taken.Contains(t)) is { } tile) taken.Add(tile);
+
+            Assert.AreEqual(4, taken.Count, "빈 칸이 없으면 null이어야 멈춘다");
+            Assert.AreEqual(V(0, 0), taken[0]);
+            CollectionAssert.AreEquivalent(new[] { V(1, 0), V(0, 1) }, taken.GetRange(1, 2));
+            Assert.AreEqual(V(1, 1), taken[3]);
+        }
+
+        [Test]
+        public void NearestTile_IsMeasuredOnFoot_AndNeverBehindALockedDoor()
+        {
+            // (0,2)는 바로 두 칸 위지만 벽을 돌아 6걸음, (3,0)은 3걸음
+            var map = MakeMap(
+                "....",
+                "###.",
+                "....");
+            Assert.AreEqual(V(3, 0), MapAnalysis.NearestTile(map, V(0, 0), t => t == V(0, 2) || t == V(3, 0)));
+            Assert.AreEqual(V(0, 2), MapAnalysis.NearestTile(map, V(0, 0), t => t == V(0, 2)));
+
+            map.SetBlocked(V(3, 1));
+            Assert.IsNull(MapAnalysis.NearestTile(map, V(0, 0), t => t == V(0, 2)));
         }
 
         [Test]
@@ -105,7 +157,7 @@ namespace DungeonCore.Tests
             MonsterCount = 12,
             TrapCount = 10,
             FoodCount = 2,
-            ItemChancePerRoom = 0.35f,
+            ItemCount = 3,
             EntranceSafeRadius = 4,
         };
 
@@ -134,6 +186,10 @@ namespace DungeonCore.Tests
             Assert.IsEmpty(failures, $"{failures.Count}/{SeedCount}개 seed 실패:\n" + string.Join("\n", failures.Take(10)));
         }
 
+        /// <summary>일반 방 아이템 + 보물방·금고방의 확정 아이템.</summary>
+        private static IEnumerable<Vector2Int> AllItems(SpawnPlan plan) =>
+            plan.Items.Concat(plan.RewardItems.Select(r => r.position));
+
         private static bool InSafeZone(GeneratedDungeon d, Vector2Int t) =>
             d.Entrance.Bounds.Contains(t) || GridUtils.ManhattanDistance(t, d.Entrance.Center) <= Rules.EntranceSafeRadius;
 
@@ -155,6 +211,7 @@ namespace DungeonCore.Tests
             var b = SpawnPlanner.Plan(d, Rules, new DungeonRandom(9));
             CollectionAssert.AreEqual(a.Monsters, b.Monsters);
             CollectionAssert.AreEqual(a.Items, b.Items);
+            CollectionAssert.AreEqual(a.RewardItems, b.RewardItems);
             CollectionAssert.AreEqual(a.Food, b.Food);
             CollectionAssert.AreEqual(a.Traps, b.Traps);
         }
@@ -167,7 +224,8 @@ namespace DungeonCore.Tests
             Assert.IsEmpty(plan.Monsters);
             Assert.IsEmpty(plan.Food);
             Assert.IsEmpty(plan.Traps);
-            Assert.AreEqual(d.Rooms.Count(r => r.GuaranteesItem), plan.Items.Count, "확률 0이면 확정(GuaranteesItem) 방만");
+            Assert.IsEmpty(plan.Items);
+            Assert.AreEqual(d.Rooms.Count(r => r.GuaranteesItem), plan.RewardItems.Count, "확정 아이템 방은 ItemCount와 무관");
         }
 
         [Test]
@@ -184,10 +242,11 @@ namespace DungeonCore.Tests
         }
 
         [Test]
-        public void Items_AreInsideItemRooms()
+        public void Items_ExactCount_InsideOrdinaryRooms()
         {
             ForEachSample((d, plan) =>
             {
+                if (plan.Items.Count != Rules.ItemCount) return $"아이템 {plan.Items.Count}개";
                 var common = CheckCommon(d, plan.Items, "아이템");
                 if (common != null) return common;
 
@@ -195,11 +254,41 @@ namespace DungeonCore.Tests
                 {
                     var room = d.Rooms.FirstOrDefault(r => r.Bounds.Contains(item));
                     if (room == null) return $"아이템 {item}가 방 밖";
-                    if (room is EntranceRoom || room is TunnelRoom) return $"아이템 {item}가 {room.GetType().Name}에 있음";
+                    if (room is EntranceRoom || room is PassageRoom || room.GuaranteesItem)
+                        return $"아이템 {item}가 {room.GetType().Name}에 있음";
                 }
+                return null;
+            });
+        }
+
+        [Test]
+        public void Items_GoAroundTheRooms_BeforeSharingOne()
+        {
+            var rules = new SpawnRules { ItemCount = 12 }; // 아이템을 놓을 방보다 많다
+            foreach (var (seed, d, _) in samples)
+            {
+                var plan = SpawnPlanner.Plan(d, rules, new DungeonRandom(seed));
+                Assert.AreEqual(12, plan.Items.Count, $"seed {seed}");
+                Assert.IsNull(CheckCommon(d, plan.Items, "아이템"), $"seed {seed}");
+
+                var perRoom = d.Rooms.Where(r => (r is StandardRoom || r is ExitRoom) && !r.GuaranteesItem)
+                    .Select(r => plan.Items.Count(r.Bounds.Contains)).ToList();
+                Assert.LessOrEqual(perRoom.Max() - perRoom.Min(), 1, $"seed {seed}: 방마다 {string.Join(", ", perRoom)}개");
+            }
+        }
+
+        [Test]
+        public void RewardItems_AreInTheirOwnRoom()
+        {
+            ForEachSample((d, plan) =>
+            {
+                var common = CheckCommon(d, plan.RewardItems.Select(r => r.position).ToList(), "확정 아이템");
+                if (common != null) return common;
+                foreach (var (position, room) in plan.RewardItems)
+                    if (!room.GuaranteesItem || !room.Bounds.Contains(position)) return $"확정 아이템 {position}가 제 방에 없음";
 
                 var treasure = d.Rooms.OfType<TreasureRoom>().FirstOrDefault();
-                if (treasure != null && !plan.Items.Contains(treasure.Center)) return "보물방 중앙에 아이템 없음";
+                if (treasure != null && !plan.RewardItems.Contains((treasure.Center, treasure))) return "보물방 중앙에 아이템 없음";
                 return null;
             });
         }
@@ -213,7 +302,7 @@ namespace DungeonCore.Tests
                 var common = CheckCommon(d, plan.Food, "음식");
                 if (common != null) return common;
                 if (plan.Food.Contains(d.Entrance.Center)) return "음식이 시작 지점 위";
-                if (plan.Food.Any(plan.Items.Contains)) return "음식이 아이템과 겹침";
+                if (plan.Food.Any(AllItems(plan).Contains)) return "음식이 아이템과 겹침";
                 return null;
             });
         }
@@ -228,7 +317,7 @@ namespace DungeonCore.Tests
                 if (common != null) return common;
                 if (plan.Traps.Any(t => InSafeZone(d, t))) return "함정이 입구 안전지대에 있음";
                 if (plan.Traps.Any(t => d.Doors.Any(door => door.Position == t))) return "함정이 문 위";
-                var others = new HashSet<Vector2Int>(plan.Monsters.Concat(plan.Items).Concat(plan.Food));
+                var others = new HashSet<Vector2Int>(plan.Monsters.Concat(AllItems(plan)).Concat(plan.Food));
                 if (plan.Traps.Any(others.Contains)) return "함정이 다른 스폰과 겹침";
                 return null;
             });
@@ -265,7 +354,7 @@ namespace DungeonCore.Tests
                 Assert.AreEqual(treasures, plan.TreasureGold.Count, $"seed {seed}: 보물방마다 큰 더미 하나");
 
                 var gold = plan.Gold.Concat(plan.TreasureGold).ToList();
-                var others = new HashSet<Vector2Int>(plan.Items.Concat(plan.Food).Concat(plan.Keys).Concat(plan.Traps));
+                var others = new HashSet<Vector2Int>(AllItems(plan).Concat(plan.Food).Concat(plan.Keys).Concat(plan.Traps));
                 Assert.IsFalse(gold.Any(others.Contains), $"seed {seed}: 골드가 다른 스폰과 겹침");
             }
             Assert.Greater(treasureRooms, 0, "표본에 보물방이 없어 큰 더미를 확인하지 못함");
@@ -287,10 +376,11 @@ namespace DungeonCore.Tests
                 rules.GoldPileCount = 4;
                 rules.ReservedRoom = shop;
                 var plan = SpawnPlanner.Plan(d, rules, new DungeonRandom(seed));
-                var all = plan.Monsters.Concat(plan.Items).Concat(plan.Food).Concat(plan.Keys)
+                var all = plan.Monsters.Concat(AllItems(plan)).Concat(plan.Food).Concat(plan.Keys)
                     .Concat(plan.Gold).Concat(plan.TreasureGold).Concat(plan.Traps);
                 Assert.IsFalse(all.Any(shop.Bounds.Contains), $"seed {seed}: 예약된 방 안에 스폰됨");
                 Assert.AreEqual(d.LockedDoors.Count, plan.Keys.Count, $"seed {seed}: 잠긴 문마다 열쇠 하나");
+                Assert.AreEqual(rules.ItemCount, plan.Items.Count, $"seed {seed}: 상점이 있어도 아이템 수는 그대로");
             }
             Assert.Greater(checkedCount, 0);
         }

@@ -96,9 +96,13 @@ namespace DungeonCore
             }
         }
 
-        // 강화 수치가 반영된 실제 장비 보너스. 장비가 아니면 0. 강화 1당 공격/방어 +1.
-        public int EffectiveAttackBonus => (AsEquipment?.attackBonus ?? 0) + (AsEquipment != null ? enhanceLevel : 0);
-        public int EffectiveDefenseBonus => (AsEquipment?.defenseBonus ?? 0) + (AsEquipment != null ? enhanceLevel : 0);
+        // 강화 수치가 반영된 실제 장비 보너스. 장비가 아니면 0.
+        // 강화는 원래 가진 능력치에만 1당 +1 (힘반지는 공격만, 수호반지는 방어만). 반지는 공격과 방어가 모두
+        // 합산되므로, 없는 능력치까지 올리면 강화 한 번에 무기나 방어구의 두 배를 얻게 된다.
+        public int EffectiveAttackBonus => WithEnhance(AsEquipment?.attackBonus ?? 0);
+        public int EffectiveDefenseBonus => WithEnhance(AsEquipment?.defenseBonus ?? 0);
+
+        private int WithEnhance(int bonus) => bonus != 0 ? bonus + enhanceLevel : 0;
 
         /// <summary>이 아이템을 감정 상태로 확정 (사용, 감정 스크롤 등에서 호출).</summary>
         public void Identify()
@@ -137,7 +141,7 @@ namespace DungeonCore
                 {
                     var removed = user.Equipment.UnequipItem(this);
                     if (removed == null)
-                        Debug.Log($"{DisplayName}은(는) 저주받아 벗을 수 없다!");
+                        MessageLog.Post($"{DisplayName}은(는) 저주받아 벗을 수 없다!", MessageLog.Bad);
                     else
                         Debug.Log($"{DisplayName} 해제");
                     return true;
@@ -148,7 +152,7 @@ namespace DungeonCore
                 if (blocker != null)
                 {
                     blocker.curseKnown = true;
-                    Debug.Log($"{blocker.DisplayName}이(가) 저주받아 벗을 수 없어 교체 불가!");
+                    MessageLog.Post($"{blocker.DisplayName}이(가) 저주받아 벗을 수 없어 교체 불가!", MessageLog.Bad);
                     return true;
                 }
 
@@ -159,7 +163,7 @@ namespace DungeonCore
                     Debug.Log($"{DisplayName} 장착");
 
                 if (isCursed)
-                    Debug.Log($"장착하는 순간 몸에 달라붙었다... {DisplayName}은(는) 저주받았다!");
+                    MessageLog.Post($"장착하는 순간 몸에 달라붙었다... {DisplayName}은(는) 저주받았다!", MessageLog.Bad);
 
                 Debug.Log($"현재 공격력 {user.Combatant.attack}, 방어력 {user.Combatant.defense}");
                 return true; // 장비는 인벤토리에서 사라지지 않음

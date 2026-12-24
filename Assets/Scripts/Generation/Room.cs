@@ -31,13 +31,13 @@ namespace DungeonCore
         /// <summary>이 방 안에 함정을 스폰해도 되는지.</summary>
         public virtual bool AllowsTraps => true;
 
-        /// <summary>true면 아이템이 확률 판정 없이 반드시 놓인다 (위치는 GetContentSpawnPoints).</summary>
+        /// <summary>
+        /// true면 이 방만의 아이템이 반드시 놓인다 (개수는 RollItemCount, 위치는 GetContentSpawnPoints).
+        /// 대신 층마다 일반 방에 나눠 놓는 아이템(SpawnRules.ItemCount)은 이 방에 오지 않는다.
+        /// </summary>
         public virtual bool GuaranteesItem => false;
 
-        /// <summary>
-        /// 이 방에 아이템이 놓이게 됐을 때 몇 개를 놓을지. 기본 1개이며 난수를 쓰지 않는다
-        /// (난수를 쓰는 방만 스폰 난수열이 달라지도록).
-        /// </summary>
+        /// <summary>GuaranteesItem인 방에 아이템을 몇 개 놓을지. 기본 1개.</summary>
         public virtual int RollItemCount(DungeonRandom rng) => 1;
 
         protected Room(RectInt bounds)
@@ -47,6 +47,17 @@ namespace DungeonCore
 
         public Vector2Int Center =>
             new Vector2Int(Bounds.x + Bounds.width / 2, Bounds.y + Bounds.height / 2);
+
+        /// <summary>
+        /// 이 방에 붙은 문 위치들을 알려 준다. BuildStage가 Paint 전에 호출한다.
+        /// 영역을 꽉 채우지 않는 방은 여기서 받은 문들이 바닥과 이어지도록 그려야 한다.
+        /// </summary>
+        public virtual void SetConnectedDoors(IEnumerable<Vector2Int> doorPositions) { }
+
+        /// <summary>문은 영역 바로 바깥(벽 틈)에 있으므로, 그 문으로 들어섰을 때 밟는 영역 안쪽 칸을 구한다.</summary>
+        protected Vector2Int ClampInside(Vector2Int doorPos) => new Vector2Int(
+            Mathf.Clamp(doorPos.x, Bounds.xMin, Bounds.xMax - 1),
+            Mathf.Clamp(doorPos.y, Bounds.yMin, Bounds.yMax - 1));
 
         /// <summary>이 방의 모양을 캔버스에 그린다. 서브클래스마다 다르게 구현.</summary>
         public abstract void Paint(DungeonCanvas canvas);

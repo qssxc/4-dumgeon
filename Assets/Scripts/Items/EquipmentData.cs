@@ -9,7 +9,7 @@ namespace DungeonCore
     [CreateAssetMenu(menuName = "Dungeon/Equipment", fileName = "NewEquipment")]
     public class EquipmentData : ItemData
     {
-        [Header("장비 수치")]
+        [Header("장비 수치 (0인 능력치는 강화해도 오르지 않음)")]
         public int attackBonus = 0;
         public int defenseBonus = 0;
 

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace DungeonCore
@@ -68,6 +69,11 @@ namespace DungeonCore
                 }
             }
 
+            // 통로끼리 만나는 뚫린 자리는 통로의 일부로 칠한다
+            if (doors != null)
+                foreach (var door in doors.Where(d => d.IsOpen))
+                    roomTileColor[door.Position] = tunnelColor;
+
             // 바닥/벽은 지형(IsFloor) 기준 - 잠긴 문 같은 막힌 칸도 바닥으로 그리고,
             // 그 위의 모습은 막은 쪽(예: 잠긴 문 오브젝트)이 따로 그린다.
             foreach (var tile in map.GetAllFloorTiles())
@@ -94,7 +100,7 @@ namespace DungeonCore
             // 문은 바닥 위에 덧그림 (방-통로 경계를 시각적으로 명확히 구분)
             if (doors != null)
             {
-                foreach (var door in doors)
+                foreach (var door in doors.Where(d => !d.IsOpen))
                     CreateTileQuad(door.Position, sprite, doorColor, sortingOrder: 1, name: "Door");
             }
         }

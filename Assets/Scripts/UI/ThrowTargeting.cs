@@ -47,8 +47,8 @@ namespace DungeonCore
                 return;
             }
 
-            // 확정: 좌클릭한 타일
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame)
+            // 확정: 좌클릭한 타일 (대기 버튼 같은 UI를 누른 건 던질 곳을 고른 게 아니다)
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame && !PlayerController.IsPointerOverUI())
             {
                 var cam = Camera.main;
                 if (cam == null) return;
