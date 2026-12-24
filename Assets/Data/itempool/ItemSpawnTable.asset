@@ -18,6 +18,8 @@ MonoBehaviour:
     count: 3
   - item: {fileID: 11400000, guid: a9fd6862f6518fc44bb6980ae7ae06c9, type: 2}
     count: 2
+  - item: {fileID: 11400000, guid: 7d9a44731e3c4d0fa7218d982e0be31d, type: 2}
+    count: 2
   - item: {fileID: 11400000, guid: 2e8e5acd9d5d41ecb6185c2f231ead9f, type: 2}
     count: 1
   poolDraws:

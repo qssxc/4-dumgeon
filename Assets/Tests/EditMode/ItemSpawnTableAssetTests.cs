@@ -12,9 +12,11 @@ namespace DungeonCore.Tests
     /// </summary>
     public class ItemSpawnTableAssetTests
     {
+        private const string TablePath = "Assets/Data/itempool/ItemSpawnTable.asset";
+
         private static SerializedObject LoadTable()
         {
-            var table = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/Data/itempool/ItemSpawnTable.asset");
+            var table = AssetDatabase.LoadAssetAtPath<ScriptableObject>(TablePath);
             Assert.IsNotNull(table, "아이템 표 에셋을 찾을 수 없음");
             return new SerializedObject(table);
         }
@@ -29,7 +31,7 @@ namespace DungeonCore.Tests
         private static int Int(SerializedProperty owner, string name) => owner.FindPropertyRelative(name).intValue;
 
         [Test]
-        public void RequiredItems_IncludeHealAndStrength_WithoutEmptySlots()
+        public void RequiredItems_IncludeHealStrengthEnchant_WithoutEmptySlots()
         {
             var required = Elements(LoadTable(), "requiredItems");
             foreach (var r in required)
@@ -40,7 +42,7 @@ namespace DungeonCore.Tests
 
             var names = required.Select(r => Reference(r, "item").name).ToList();
             CollectionAssert.AllItemsAreUnique(names, "같은 필수 아이템이 두 줄에 나뉘어 있음");
-            CollectionAssert.IsSubsetOf(new[] { "Heal", "Strength" }, names);
+            CollectionAssert.IsSubsetOf(new[] { "Heal", "Strength", "Enchant" }, names);
         }
 
         [Test]
@@ -76,5 +78,28 @@ namespace DungeonCore.Tests
                 Assert.IsTrue(entries.Any(e => e.FindPropertyRelative("weight").floatValue > 0f), $"{path}: 나올 수 있는 아이템이 없음");
             }
         }
+
+        [Test]
+        public void EveryUnidentifiedKind_HasItsOwnAppearanceInTheScene()
+        {
+            // 겉모습이 모자라면 IdentifyManager가 돌려 쓰므로, 서로 다른 아이템이 감정 전에 똑같이 보인다
+            var appearances = ScriptableObjectsUsedBy("Assets/Scenes/Game.unity", recursive: false)
+                .Where(a => a.targetObject.GetType().Name == "AppearanceData")
+                .Select(a => a.FindProperty("group").stringValue).ToList();
+            var kinds = ScriptableObjectsUsedBy(TablePath, recursive: true)
+                .Where(a => a.FindProperty("identifiedByDefault")?.boolValue == false)
+                .GroupBy(a => a.FindProperty("appearanceGroup").stringValue).ToList();
+
+            CollectionAssert.IsSubsetOf(new[] { "Potion", "Scroll" }, kinds.Select(k => k.Key));
+            foreach (var kind in kinds)
+                Assert.GreaterOrEqual(appearances.Count(a => a == kind.Key), kind.Count(),
+                    $"{kind.Key} 겉모습이 모자람: {string.Join(", ", kind.Select(a => a.targetObject.name))}");
+        }
+
+        private static IEnumerable<SerializedObject> ScriptableObjectsUsedBy(string path, bool recursive) =>
+            AssetDatabase.GetDependencies(path, recursive)
+                .Select(AssetDatabase.LoadAssetAtPath<ScriptableObject>)
+                .Where(a => a != null)
+                .Select(a => new SerializedObject(a)).ToList();
     }
 }
