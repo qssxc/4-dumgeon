@@ -46,6 +46,32 @@ namespace DungeonCore.Tests
         }
 
         [Test]
+        public void EnchantScrolls_ThreePerSection_BeforeTheBossFloor_AndNowhereElse()
+        {
+            var enchant = Elements(LoadTable(), "requiredItems").Single(r => Reference(r, "item").name == "Enchant");
+            Assert.AreEqual((3, 4, 0), (Int(enchant, "count"), Int(enchant, "firstFloors"), Int(enchant, "onlySection")), "(개수, 앞쪽 층 수, 구역)");
+
+            // 풀에 들어 있으면 정해진 개수보다 더 나온다
+            foreach (var path in AssetDatabase.FindAssets("t:ItemPoolData").Select(AssetDatabase.GUIDToAssetPath))
+                foreach (var e in Elements(new SerializedObject(AssetDatabase.LoadAssetAtPath<ScriptableObject>(path)), "entries"))
+                    Assert.AreNotEqual("Enchant", Reference(e, "item").name, path);
+        }
+
+        [TestCase("Weapon")]
+        [TestCase("Armor")]
+        public void LastSection_GuaranteesTopTierGear_OnItsFirstTwoFloors(string type)
+        {
+            // 아껴 둔 강화 주문서를 쓸 4티어 장비가 끝내 안 나오는 판이 없어야 한다
+            var gear = Elements(LoadTable(), "requiredItems").Where(r => Int(r, "onlySection") == 4).Where(r =>
+            {
+                var itemType = new SerializedObject(Reference(r, "item")).FindProperty("itemType");
+                return itemType.enumNames[itemType.enumValueIndex] == type;
+            }).ToList();
+            Assert.AreEqual(1, gear.Count);
+            Assert.AreEqual((1, 2), (Int(gear[0], "count"), Int(gear[0], "firstFloors")), "(개수, 앞쪽 층 수)");
+        }
+
+        [Test]
         public void PoolDraws_HaveAPoolAndAValidRange()
         {
             foreach (var d in Elements(LoadTable(), "poolDraws"))

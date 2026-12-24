@@ -22,6 +22,10 @@ namespace DungeonCore
             public ItemData item;
             [Tooltip("한 구역에 나오는 개수.")]
             [Min(0)] public int count = 1;
+            [Tooltip("구역의 앞쪽 몇 개 층에만 놓을지. 4면 보스층을 빼고 놓는다. 0이면 모든 층.")]
+            [Min(0)] public int firstFloors = 0;
+            [Tooltip("몇 번째 구역에서만 나올지 (4 = 16~20층). 0이면 모든 구역.")]
+            [Min(0)] public int onlySection = 0;
         }
 
         /// <summary>구역마다 풀에서 뽑는 개수.</summary>
@@ -63,8 +67,9 @@ namespace DungeonCore
         public List<ItemData>[] PlanSection(int runSeed, int depth)
         {
             var rules = new ItemSectionRules<ItemData> { Floors = floorsPerSection };
-            foreach (var r in requiredItems.Where(r => r.item != null))
-                rules.Required.Add((r.item, r.count));
+            int section = (depth - 1) / floorsPerSection + 1;
+            foreach (var r in requiredItems.Where(r => r.item != null && (r.onlySection == 0 || r.onlySection == section)))
+                rules.Required.Add((r.item, r.count, r.firstFloors));
             foreach (var d in poolDraws.Where(d => d.pool != null))
                 rules.Pools.Add((d.pool.Candidates, d.min, d.max));
             return ItemSectionPlanner.Plan(rules, runSeed, depth);

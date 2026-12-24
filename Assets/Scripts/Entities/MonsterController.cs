@@ -48,6 +48,12 @@ namespace DungeonCore
         /// <summary>능력(분열/소환 등)이 새 몬스터를 만들 때 쓰는 프리팹. DungeonBootstrap이 설정.</summary>
         public static MonsterController Prefab { get; set; }
 
+        /// <summary>
+        /// 이번 층의 일반 몬스터 배율. DungeonBootstrap이 층마다 정하고, 처음 배치·재출현·소환 중
+        /// 어느 쪽으로 생기든 Init에서 똑같이 적용된다 (보스 제외).
+        /// </summary>
+        public static MonsterDepthScaling FloorScaling { get; set; } = new();
+
         public DungeonMap Map => map;
         public PlayerController Player => player;
         /// <summary>플레이어 시야에 보이는 중인지 (메시지/연출을 보일지 판단용).</summary>
@@ -115,9 +121,10 @@ namespace DungeonCore
             map = dungeonMap;
             player = playerRef;
             GridPosition = startPos;
-            Combatant = new Combatant(data.monsterName, data.maxHP, data.attack, data.defense)
+            var scaling = data.isBoss ? new MonsterDepthScaling() : FloorScaling;
+            Combatant = new Combatant(data.monsterName, scaling.ScaleHP(data.maxHP), scaling.ScaleAttack(data.attack), data.defense)
             {
-                baseAccuracy = data.accuracy,
+                baseAccuracy = scaling.ScaleAccuracy(data.accuracy),
                 baseEvasion = data.evasion,
                 critChance = data.critChance,
                 critMultiplier = data.critMultiplier,

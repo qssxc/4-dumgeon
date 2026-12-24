@@ -16,9 +16,9 @@ namespace DungeonCore.Tests
         private static ItemSectionRules<string> Rules()
         {
             var rules = new ItemSectionRules<string> { Floors = 5 };
-            rules.Required.Add(("회복", 3));
-            rules.Required.Add(("힘", 2));
-            rules.Required.Add(("식량", 1));
+            rules.Required.Add(("회복", 3, 0));
+            rules.Required.Add(("힘", 2, 0));
+            rules.Required.Add(("식량", 1, 0));
             rules.Pools.Add((Even("정화", "투명", "부양", "경험"), 2, 3));
             rules.Pools.Add((Even("화염", "빙결", "독", "맹독", "마비"), 3, 5));
             rules.Pools.Add((Even("무기", "방어구"), 1, 1));
@@ -53,12 +53,28 @@ namespace DungeonCore.Tests
         public void Required_MoreThanFloors_GoesAroundAgain()
         {
             var rules = new ItemSectionRules<string> { Floors = 5 };
-            rules.Required.Add(("회복", 7));
+            rules.Required.Add(("회복", 7, 0));
             foreach (var (label, floors) in Samples(rules))
             {
                 Assert.AreEqual(7, floors.Sum(f => f.Count), label);
                 Assert.That(floors.Select(f => f.Count), Is.All.InRange(1, 2), label);
             }
+        }
+
+        [Test]
+        public void Required_WithFirstFloors_StaysOnThoseFloors()
+        {
+            var rules = Rules();
+            rules.Required.Add(("강화", 3, 4)); // 보스층(구역의 다섯째 층) 제외
+            var seen = new HashSet<int>();
+            foreach (var (label, floors) in Samples(rules))
+            {
+                Assert.AreEqual(3, floors.Sum(f => f.Count(i => i == "강화")), label);
+                Assert.LessOrEqual(floors.Max(f => f.Count(i => i == "강화")), 1, $"{label}: 한 층에 몰림");
+                for (int f = 0; f < floors.Length; f++)
+                    if (floors[f].Contains("강화")) seen.Add(f);
+            }
+            CollectionAssert.AreEquivalent(new[] { 0, 1, 2, 3 }, seen);
         }
 
         [Test]

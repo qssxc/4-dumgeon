@@ -12,8 +12,10 @@ namespace DungeonCore
         public readonly ItemData data;
         public int quantity;
 
-        // 개별 상태 - 같은 종류라도 인스턴스마다 다를 수 있음 (강화 수치, 저주 여부)
+        // 개별 상태 - 같은 종류라도 인스턴스마다 다를 수 있음 (티어, 강화 수치, 저주 여부)
+        public int tier = 1;       // 무기/방어구의 티어 (EquipmentTiers). 다른 아이템에서는 쓰지 않음
         public int enhanceLevel;   // +N 강화 수치 (음수면 약화)
+        public bool enhanceKnown;  // 강화 수치를 플레이어가 아는지 (착용/감정/강화하면 드러남)
         public bool isCursed;      // 저주받으면 착용 시 해제 불가
         public bool curseKnown;    // 저주 여부를 플레이어가 아는지 (착용하거나 감정하면 드러남)
 
@@ -28,19 +30,25 @@ namespace DungeonCore
         public ConsumableData AsConsumable => data as ConsumableData;
 
         /// <summary>
-        /// 아이템을 스폰할 때 사용하는 팩토리. 장비면 ItemData 설정에 따라
-        /// 강화 수치와 저주 여부를 랜덤으로 굴린다. 소비 아이템은 그냥 기본 인스턴스.
+        /// 아이템을 스폰할 때 사용하는 팩토리. 장비면 ItemData 설정에 따라 저주 여부를 굴리고,
+        /// 그 결과에 맞는 범위에서 강화 수치를 굴린다. 소비 아이템은 그냥 기본 인스턴스.
         /// </summary>
-        public static ItemInstance Create(ItemData data, int quantity = 1)
+        /// <param name="tier">무기/방어구의 티어. 다른 아이템에서는 무시된다.</param>
+        /// <param name="forSale">상점 상품. 가격으로 강화 수치가 드러나므로 처음부터 공개하고, 저주받은 것은 팔지 않는다.</param>
+        public static ItemInstance Create(ItemData data, int quantity = 1, int tier = 1, bool forSale = false)
         {
             var instance = new ItemInstance(data, quantity);
 
             if (data is EquipmentData eq)
             {
-                if (eq.maxEnhance != 0 || eq.minEnhance != 0)
-                    instance.enhanceLevel = UnityEngine.Random.Range(eq.minEnhance, eq.maxEnhance + 1);
+                if (EquipmentTiers.HasTier(eq.itemType)) instance.tier = tier;
 
-                instance.isCursed = UnityEngine.Random.value < eq.curseChance;
+                instance.isCursed = !forSale && UnityEngine.Random.value < eq.curseChance;
+                instance.enhanceLevel = instance.isCursed
+                    ? UnityEngine.Random.Range(eq.cursedMinEnhance, eq.cursedMaxEnhance + 1)
+                    : UnityEngine.Random.Range(eq.minEnhance, eq.maxEnhance + 1);
+
+                if (forSale) instance.RevealEquipment();
             }
 
             return instance;
@@ -52,6 +60,7 @@ namespace DungeonCore
         public AppearanceData Appearance => IdentifyManager.Instance.GetAppearance(data);
 
         /// <summary>플레이어에게 실제로 보여줄 이름. 미감정이면 겉모습 이름, 감정됐으면 정체 이름 + 강화 수치.</summary>
+        /// <remarks>장비의 강화 수치는 알기 전까지 "미확인"으로만 보인다 - 음수가 보이면 저주까지 들통나기 때문.</remarks>
         public string DisplayName
         {
             get
@@ -62,9 +71,12 @@ namespace DungeonCore
                     return ap != null ? ap.unidentifiedName : $"이름 모를 {data.itemType}";
                 }
 
-                string prefix = enhanceLevel > 0 ? $"+{enhanceLevel} " : enhanceLevel < 0 ? $"{enhanceLevel} " : "";
+                if (!data.IsEquipment) return data.itemName;
+
+                string prefix = !enhanceKnown ? "미확인 " : enhanceLevel > 0 ? $"+{enhanceLevel} " : enhanceLevel < 0 ? $"{enhanceLevel} " : "";
+                string tierMark = EquipmentTiers.HasTier(data.itemType) && tier > 1 ? $"({tier}티어)" : "";
                 string curseMark = (curseKnown && isCursed) ? " (저주)" : "";
-                return $"{prefix}{data.itemName}{curseMark}";
+                return $"{prefix}{data.itemName}{tierMark}{curseMark}";
             }
         }
 
@@ -96,13 +108,20 @@ namespace DungeonCore
             }
         }
 
-        // 강화 수치가 반영된 실제 장비 보너스. 장비가 아니면 0.
-        // 강화는 원래 가진 능력치에만 1당 +1 (힘반지는 공격만, 수호반지는 방어만). 반지는 공격과 방어가 모두
+        // 티어와 강화 수치가 반영된 실제 장비 보너스 (규칙은 EquipmentTiers). 장비가 아니면 0.
+        // 강화는 원래 가진 능력치만 올린다 (힘반지는 공격만, 수호반지는 방어만). 반지는 공격과 방어가 모두
         // 합산되므로, 없는 능력치까지 올리면 강화 한 번에 무기나 방어구의 두 배를 얻게 된다.
         public int EffectiveAttackBonus => WithEnhance(AsEquipment?.attackBonus ?? 0);
         public int EffectiveDefenseBonus => WithEnhance(AsEquipment?.defenseBonus ?? 0);
 
-        private int WithEnhance(int bonus) => bonus != 0 ? bonus + enhanceLevel : 0;
+        private int WithEnhance(int bonus) => EquipmentTiers.Bonus(data.itemType, bonus, tier, enhanceLevel);
+
+        /// <summary>강화 수치와 저주 여부를 플레이어에게 공개 (착용, 감정, 강화, 상점 진열).</summary>
+        public void RevealEquipment()
+        {
+            enhanceKnown = true;
+            curseKnown = true;
+        }
 
         /// <summary>이 아이템을 감정 상태로 확정 (사용, 감정 스크롤 등에서 호출).</summary>
         public void Identify()

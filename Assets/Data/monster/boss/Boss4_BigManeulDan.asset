@@ -13,10 +13,10 @@ MonoBehaviour:
   m_Name: Boss4_BigManeulDan
   m_EditorClassIdentifier: Assembly-CSharp::DungeonCore.MonsterData
   monsterName: Big ManeulDan
-  maxHP: 70
-  attack: 7
+  maxHP: 240
+  attack: 22
   defense: 4
-  accuracy: 12
+  accuracy: 26
   evasion: 2
   critChance: 0.1
   critMultiplier: 1.5

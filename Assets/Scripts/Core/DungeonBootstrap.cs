@@ -55,6 +55,8 @@ namespace DungeonCore
         [Tooltip("보스층의 일반 몬스터 수 배율 (보스전에 집중하도록 줄임).")]
         [SerializeField, Range(0f, 1f)] private float bossFloorMonsterRatio = 0.5f;
         [SerializeField] private int entranceSafeRadius = 4; // 입구 주변 이만큼은 스폰 제외
+        [Tooltip("층이 깊어질 때 일반 몬스터에 곱하는 배율. 보스에는 적용되지 않는다 (보스는 에셋 수치 그대로).")]
+        [SerializeField] private List<MonsterDepthScaling> monsterScaling = MonsterDepthScaling.CreateDefaults();
 
         [Header("몬스터 재출현 (보스층 제외)")]
         [Tooltip("층에 처음 놓인 수보다 줄어들면 시간이 지나면서 다시 채워진다.")]
@@ -373,12 +375,13 @@ namespace DungeonCore
                 devConsole.Print($"판 seed {runSeed} / {currentDepth}층 seed {DungeonGenerator.FloorSeed(runSeed, currentDepth)}");
             });
 
-            devConsole.RegisterCommand("give", "아이템 지급. 예: give 0 (목록은 items)", args =>
+            devConsole.RegisterCommand("give", "아이템 지급. 예: give 0 (목록은 items), give 0 4 (4티어 장비. 생략하면 현재 층의 티어)", args =>
             {
                 RequirePlayer();
                 int idx = int.Parse(args[0]);
                 if (idx < 0 || idx >= allItems.Count) { devConsole.Print("잘못된 번호 (items로 목록 확인)"); return; }
-                var inst = ItemInstance.Create(allItems[idx], 1);
+                int tier = args.Length > 1 ? Mathf.Clamp(int.Parse(args[1]), 1, EquipmentTiers.Max) : CurrentTier;
+                var inst = ItemInstance.Create(allItems[idx], 1, tier);
                 if (currentPlayer.Inventory.TryAdd(inst))
                     devConsole.Print($"지급: {allItems[idx].itemName}");
                 else
@@ -443,6 +446,7 @@ namespace DungeonCore
             LockedDoorController.DestroyAll();
 
             MonsterController.Prefab = monsterPrefab; // 능력(분열/소환)이 몬스터를 만들 때 사용
+            MonsterController.FloorScaling = MonsterDepthScaling.ForDepth(monsterScaling, currentDepth);
             ItemPickup.Prefab = itemPickupPrefab;     // 플레이어가 아이템을 버릴 때 사용
 
             var rendererGO = new GameObject("DungeonRenderer");
@@ -629,6 +633,9 @@ namespace DungeonCore
             gameUI.ShowVictory(currentDepth, currentPlayer.Wallet?.TotalEarned ?? -1);
         }
 
+        /// <summary>이번 층에서 나오는 무기/방어구의 티어.</summary>
+        private int CurrentTier => EquipmentTiers.ForDepth(currentDepth, bossFloorInterval);
+
         /// <summary>보스층 여부. bossFloorInterval의 배수 층 (maxDepth 이하).</summary>
         private bool IsBossFloor(int depth) =>
             bossFloorInterval > 0 && depth > 0 && depth <= maxDepth && depth % bossFloorInterval == 0;
@@ -742,7 +749,7 @@ namespace DungeonCore
             if (plan.Items.Count < floorItems.Count)
                 Debug.LogWarning($"{currentDepth}층에 자리가 모자라 아이템 {floorItems.Count}개 중 {plan.Items.Count}개만 놓았습니다.");
             for (int i = 0; i < plan.Items.Count; i++)
-                Instantiate(itemPickupPrefab).Init(ItemInstance.Create(floorItems[i], 1), plan.Items[i]);
+                Instantiate(itemPickupPrefab).Init(ItemInstance.Create(floorItems[i], 1, CurrentTier), plan.Items[i]);
 
             foreach (var spots in plan.RewardItems.GroupBy(r => r.room, r => r.position))
             {
@@ -751,7 +758,7 @@ namespace DungeonCore
                 var positions = spots.ToList();
                 var rewards = pool.Draw(positions.Count, rng);
                 for (int i = 0; i < rewards.Count; i++)
-                    Instantiate(itemPickupPrefab).Init(ItemInstance.Create(rewards[i], 1), positions[i]);
+                    Instantiate(itemPickupPrefab).Init(ItemInstance.Create(rewards[i], 1, CurrentTier), positions[i]);
             }
         }
 
@@ -834,7 +841,7 @@ namespace DungeonCore
 
             for (int i = 0; i < stock.Count && i < count; i++)
             {
-                var inst = ItemInstance.Create(stock[i], 1);
+                var inst = ItemInstance.Create(stock[i], 1, CurrentTier, forSale: true);
                 var pickup = Instantiate(itemPickupPrefab);
                 pickup.Init(inst, slots[i]);
                 pickup.SetPrice(ShopPricing.PriceFor(inst, currentDepth, shopPriceDepthScaling));

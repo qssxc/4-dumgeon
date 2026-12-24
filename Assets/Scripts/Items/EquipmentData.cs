@@ -9,7 +9,7 @@ namespace DungeonCore
     [CreateAssetMenu(menuName = "Dungeon/Equipment", fileName = "NewEquipment")]
     public class EquipmentData : ItemData
     {
-        [Header("장비 수치 (0인 능력치는 강화해도 오르지 않음)")]
+        [Header("장비 수치 (1티어 기준. 0인 능력치는 강화해도 오르지 않음)")]
         public int attackBonus = 0;
         public int defenseBonus = 0;
 
@@ -17,5 +17,7 @@ namespace DungeonCore
         public int minEnhance = 0;              // 생성 시 강화 수치 최소
         public int maxEnhance = 0;              // 생성 시 강화 수치 최대 (0,0이면 강화 없음)
         [Range(0f, 1f)] public float curseChance = 0.2f; // 저주받은 채로 생성될 확률
+        public int cursedMinEnhance = -2;       // 저주받았을 때의 강화 수치 최소
+        public int cursedMaxEnhance = 0;        // 저주받았을 때의 강화 수치 최대
     }
 }
