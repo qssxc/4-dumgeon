@@ -73,6 +73,13 @@ namespace DungeonCore
         [SerializeField] private HungerSettings hungerSettings = new();
         public Hunger Hunger { get; private set; }
 
+        [Header("자연 회복")]
+        [Tooltip("이 턴(행동)마다 한 번 회복. 0 이하면 자연 회복 없음.")]
+        [SerializeField] private int regenInterval = 10;
+        [Tooltip("한 번에 회복하는 체력.")]
+        [SerializeField] private int regenAmount = 1;
+        private int regenCounter;
+
         [Header("골드")]
         [SerializeField] private int startingGold = 0;
         public Wallet Wallet { get; private set; }
@@ -637,6 +644,7 @@ namespace DungeonCore
             Combatant.OnTurnPassed(); // 신속 등 임시 버프 카운트다운
             Hunger?.Tick();           // 행동 1회 = 포만감 감소 (굶주리면 피해)
             TickVenom();              // 행동 1회 = 맹독 피해 1회
+            TickRegen();              // 피해를 모두 적용한 뒤 자연 회복
             Combatant.Status.TickTimers(); // 가스 면역 등 시간제 효과 카운트다운
             yield return null;
         }
@@ -782,6 +790,26 @@ namespace DungeonCore
             MessageLog.Post($"처치: {victim.Combatant.displayName}{how} (+{victim.Data.xpReward} XP)", MessageLog.Good);
             Progression.AddXP(victim.Data.xpReward);
             Talents?.DispatchKill(victim); // 처치 특성(IKillTalent) - 처치 시 회복 등
+        }
+
+        /// <summary>
+        /// 행동 1회분 자연 회복. 굶주리는 동안에는 회복하지 않고,
+        /// 체력이 가득 차 있으면 세지 않아 다친 뒤 항상 regenInterval턴을 채워야 회복된다.
+        /// </summary>
+        private void TickRegen()
+        {
+            if (isDead || !Combatant.IsAlive) return; // 같은 턴에 굶주림/독으로 죽었으면 되살리지 않음
+            if (regenInterval <= 0
+                || Combatant.currentHP >= Combatant.maxHP
+                || Hunger?.State == HungerState.Starving)
+            {
+                regenCounter = 0;
+                return;
+            }
+
+            if (++regenCounter < regenInterval) return;
+            regenCounter = 0;
+            Combatant.Heal(regenAmount);
         }
 
         private void HandleHungerStateChanged(HungerState before, HungerState after)
