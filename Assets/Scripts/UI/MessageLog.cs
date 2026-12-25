@@ -10,27 +10,37 @@ namespace DungeonCore
     ///
     /// 코드로 Canvas를 생성하므로 에디터 세팅 불필요. 입력을 가로채지 않도록
     /// raycastTarget을 끄고 GraphicRaycaster/EventSystem도 쓰지 않는다.
-    /// 오래된 줄은 서서히 사라진다.
+    /// 오래된 줄은 서서히 사라지고, 같은 메시지가 이어지면 한 줄로 합쳐 "x3"처럼 횟수를 붙인다.
     /// </summary>
     public class MessageLog : MonoBehaviour
     {
         public static MessageLog Instance { get; private set; }
 
-        // 자주 쓰는 색
-        public static readonly Color Neutral = Color.white;
-        public static readonly Color Good = new Color(0.5f, 0.9f, 0.5f);
-        public static readonly Color Bad = new Color(1f, 0.5f, 0.45f);
-        public static readonly Color Highlight = new Color(1f, 0.9f, 0.4f);
+        public PlayerController player;
 
-        [SerializeField] private int maxLines = 5;
+        // 색 규칙: 플레이어에게 어떤 일인지로 고른다
+        public static readonly Color Neutral = Color.white;                      // 단순 안내, 평범한 공격, 빗나감
+        public static readonly Color Good = new Color(0.5f, 0.9f, 0.5f);         // 이득 (획득, 회복, 처치)
+        public static readonly Color Bad = new Color(1f, 0.5f, 0.45f);           // 피해, 위험, 할 수 없음
+        public static readonly Color Highlight = new Color(1f, 0.9f, 0.4f);      // 눈여겨볼 일 (층 진입, 치명타·기습, 레벨 업)
+
+        [SerializeField] private int maxLines = 7; // 몬스터 두세 마리와 싸울 때 한두 턴 분량
         [SerializeField] private float holdSeconds = 4f;   // 이 시간 동안은 완전 불투명
         [SerializeField] private float fadeSeconds = 1.5f; // 그 뒤 서서히 사라짐
         [SerializeField] private float lineHeight = 28f;
         [SerializeField] private float fontSize = 20f;
 
-        private struct Entry { public string text; public Color color; public float timeAdded; }
+        private struct Entry
+        {
+            public string message;
+            public string text; // 화면에 보일 글 (message + 횟수)
+            public int count;
+            public Color color;
+            public float timeAdded;
+        }
 
         private readonly List<Entry> entries = new();
+        private float clock; // 줄이 사라지는 시간을 재는 시계 (창에 가려진 동안에는 멈춤)
         private TextMeshProUGUI[] lines;
 
         /// <summary>어디서든 호출 가능한 정적 진입점. Instance가 없으면 조용히 무시.</summary>
@@ -49,11 +59,27 @@ namespace DungeonCore
 
         public void Add(string message, Color color)
         {
-            entries.Add(new Entry { text = message, color = color, timeAdded = Time.time });
-            // 너무 많이 쌓이지 않게 (화면에 안 보일 만큼 오래된 건 버림)
-            if (entries.Count > maxLines * 2)
-                entries.RemoveRange(0, entries.Count - maxLines * 2);
+            int count = 1;
+            int last = entries.Count - 1;
+            if (last >= 0 && entries[last].message == message && entries[last].color == color)
+            {
+                count = entries[last].count + 1;
+                entries.RemoveAt(last);
+            }
+
+            entries.Add(new Entry
+            {
+                message = message,
+                text = count > 1 ? $"{message} x{count}" : message,
+                count = count,
+                color = color,
+                timeAdded = clock,
+            });
+            if (entries.Count > maxLines) entries.RemoveAt(0);
         }
+
+        /// <summary>인벤토리, 일시정지 등 로그를 덮는 창이 열려 있는지.</summary>
+        private bool IsCovered => PauseMenu.IsOpen || (player != null && player.IsScreenOpen);
 
         private void Build()
         {
@@ -96,17 +122,19 @@ namespace DungeonCore
         {
             if (lines == null) return;
 
+            // 창에 가려진 동안 뜬 메시지도 창을 닫은 뒤 읽을 수 있도록 시간을 멈춘다
+            if (!IsCovered) clock += Time.deltaTime;
+
             // 완전히 사라진(hold+fade 초과) 오래된 줄 제거
-            float now = Time.time;
+            float now = clock;
             float total = holdSeconds + fadeSeconds;
             for (int i = entries.Count - 1; i >= 0; i--)
                 if (now - entries[i].timeAdded > total)
                     entries.RemoveAt(i);
 
-            int visible = Mathf.Min(entries.Count, maxLines);
             for (int li = 0; li < maxLines; li++)
             {
-                if (li < visible)
+                if (li < entries.Count)
                 {
                     // li=0 = 가장 아래 = 최신 엔트리
                     var e = entries[entries.Count - 1 - li];

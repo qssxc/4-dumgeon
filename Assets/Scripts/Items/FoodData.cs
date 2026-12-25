@@ -9,9 +9,8 @@ namespace DungeonCore
         public override void Consume(PlayerController user, ItemInstance item)
         {
             if (user.Hunger == null) return;
-            int filled = user.Hunger.Eat(effectAmount);
-            Debug.Log($"{item.DisplayName}을(를) 먹었다 (포만감 +{filled}, {user.Hunger.Satiety}/{user.Hunger.MaxSatiety})");
-            MessageLog.Post($"{item.DisplayName}을(를) 먹었다.", MessageLog.Good);
+            MessageLog.Post($"{Josa.EulReul(item.DisplayName)} 먹었다.", MessageLog.Good);
+            user.Hunger.Eat(effectAmount); // "배가 부르다"가 먹었다는 메시지 뒤에 나오도록 나중에
         }
     }
 }

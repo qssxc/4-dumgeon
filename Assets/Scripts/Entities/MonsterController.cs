@@ -343,8 +343,8 @@ namespace DungeonCore
 
             if (isSeen)
                 MessageLog.Post(wasSleeping
-                    ? $"{Combatant.displayName}이(가) 잠에서 깨어 당신을 발견했다!"
-                    : $"{Combatant.displayName}이(가) 당신을 발견했다!", MessageLog.Bad);
+                    ? $"{Josa.IGa(Combatant.displayName)} 잠에서 깨어 당신을 발견했다!"
+                    : $"{Josa.IGa(Combatant.displayName)} 당신을 발견했다!", MessageLog.Bad);
         }
 
         /// <summary>추적 중 플레이어를 놓침 → 마지막 목격 위치 주변을 배회.</summary>
@@ -426,15 +426,12 @@ namespace DungeonCore
             var result = CombatResolver.Resolve(Combatant, player.Combatant);
             if (result.didHit)
             {
-                if (result.isCrit)
-                    MessageLog.Post($"{Combatant.displayName}의 치명타! {result.damage} 피해", MessageLog.Bad);
-                player.TakeDamage(result.damage, DamageSource.Melee(this));
+                player.TakeDamage(result.damage, DamageSource.Melee(this, result)); // 메시지는 CombatLog가 띄운다
                 DispatchAttackHit(result, ranged: false);
-                Debug.Log($"{Combatant.displayName}이(가) 플레이어에게 {result.damage} 데미지!{(result.isCrit ? " (치명타)" : "")}");
             }
             else
             {
-                Debug.Log($"{Combatant.displayName}의 공격이 빗나감");
+                CombatLog.PostMonsterMiss(this);
             }
         }
 
@@ -453,15 +450,12 @@ namespace DungeonCore
             var result = CombatResolver.Resolve(Combatant, player.Combatant);
             if (result.didHit)
             {
-                if (result.isCrit)
-                    MessageLog.Post($"{Combatant.displayName}의 치명타! {result.damage} 피해", MessageLog.Bad);
-                player.TakeDamage(result.damage, DamageSource.Ranged(this));
+                player.TakeDamage(result.damage, DamageSource.Ranged(this, result));
                 DispatchAttackHit(result, ranged: true);
-                Debug.Log($"{Combatant.displayName}이(가) 원거리로 플레이어에게 {result.damage} 데미지!");
             }
             else
             {
-                Debug.Log($"{Combatant.displayName}의 원거리 공격이 빗나감");
+                CombatLog.PostMonsterMiss(this);
             }
         }
 

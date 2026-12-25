@@ -160,9 +160,9 @@ namespace DungeonCore
                 {
                     var removed = user.Equipment.UnequipItem(this);
                     if (removed == null)
-                        MessageLog.Post($"{DisplayName}은(는) 저주받아 벗을 수 없다!", MessageLog.Bad);
+                        MessageLog.Post($"{Josa.EunNeun(DisplayName)} 저주받아 벗을 수 없다!", MessageLog.Bad);
                     else
-                        Debug.Log($"{DisplayName} 해제");
+                        MessageLog.Post($"{Josa.EulReul(DisplayName)} 벗었다. {StatSummary(user)}");
                     return true;
                 }
 
@@ -171,20 +171,14 @@ namespace DungeonCore
                 if (blocker != null)
                 {
                     blocker.curseKnown = true;
-                    MessageLog.Post($"{blocker.DisplayName}이(가) 저주받아 벗을 수 없어 교체 불가!", MessageLog.Bad);
+                    MessageLog.Post($"{Josa.IGa(blocker.DisplayName)} 저주받아 벗을 수 없어 교체 불가!", MessageLog.Bad);
                     return true;
                 }
 
-                var previous = user.Equipment.Equip(this);
-                if (previous != null)
-                    Debug.Log($"{previous.DisplayName} 해제하고 {DisplayName} 장착");
-                else
-                    Debug.Log($"{DisplayName} 장착");
-
+                user.Equipment.Equip(this);
+                MessageLog.Post($"{Josa.EulReul(DisplayName)} 장착했다. {StatSummary(user)}");
                 if (isCursed)
-                    MessageLog.Post($"장착하는 순간 몸에 달라붙었다... {DisplayName}은(는) 저주받았다!", MessageLog.Bad);
-
-                Debug.Log($"현재 공격력 {user.Combatant.attack}, 방어력 {user.Combatant.defense}");
+                    MessageLog.Post($"몸에 달라붙었다... {Josa.EunNeun(DisplayName)} 저주받았다!", MessageLog.Bad);
                 return true; // 장비는 인벤토리에서 사라지지 않음
             }
 
@@ -193,6 +187,10 @@ namespace DungeonCore
             user.Inventory.Remove(this, 1);
             return true;
         }
+
+        /// <summary>장비를 갈아 끼운 뒤의 능력치 안내.</summary>
+        private static string StatSummary(PlayerController user) =>
+            $"(공격력 {user.Combatant.attack}, 방어력 {user.Combatant.defense})";
 
         /// <summary>
         /// 소비 효과 적용. 효과 내용은 데이터 클래스(HealPotionData, FoodData 등)가 직접 구현한다.
@@ -213,7 +211,7 @@ namespace DungeonCore
             if (AsConsumable is { } consumable)
                 consumable.OnThrown(thrower, target, this);
             else
-                Debug.Log($"{DisplayName}을(를) 던졌지만 별 효과가 없다");
+                MessageLog.Post($"{Josa.EulReul(DisplayName)} 던졌지만 별 효과가 없다.");
         }
     }
 }

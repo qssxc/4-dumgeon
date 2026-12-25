@@ -13,7 +13,7 @@ namespace DungeonCore
             if (ctx.self == null) return;
             int healed = ctx.self.Heal(healPerLevel * level);
             if (healed > 0)
-                Debug.Log($"[특성] 처치 회복 +{healed}");
+                MessageLog.Post($"처치 회복: 체력 +{healed}", MessageLog.Good);
         }
 
         public override string EffectSummary(int level) => $"처치 시 체력 +{healPerLevel * level}";
