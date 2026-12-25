@@ -86,6 +86,16 @@ namespace DungeonCore
             lastKnownPlayerPos = player != null ? player.GridPosition : (Vector2Int?)null;
         }
 
+        /// <summary>플레이어 쪽으로 스프라이트를 돌린다.</summary>
+        public void FacePlayer() => UpdateFacing(player.GridPosition - GridPosition);
+
+        /// <summary>공격 모션 한 번 (프레임이 없으면 바로 끝난다).</summary>
+        public IEnumerator PlayAttackAnimation()
+        {
+            if (spriteAnimator != null && Data.attackFrames != null && Data.attackFrames.Length > 0)
+                yield return StartCoroutine(spriteAnimator.PlayOnce(Data.attackFrames, Data.attackAnimSeconds));
+        }
+
         /// <summary>한 칸 이동(애니메이션 포함). 능력의 OverrideAct에서 사용. 행동 시간은 이동 기준.</summary>
         public IEnumerator StepTo(Vector2Int target) => MoveStep(target);
 
@@ -237,6 +247,8 @@ namespace DungeonCore
         /// </summary>
         private IEnumerator DecideAndAct()
         {
+            bool canSee = SeesPlayer;
+
             // 특수 능력이 이번 행동을 가로채면 그것만 수행 (기 모으기, 소환, 순간이동 등)
             if (Data.abilities != null)
             {
@@ -246,14 +258,13 @@ namespace DungeonCore
                     var routine = a.OverrideAct(this);
                     if (routine != null)
                     {
+                        if (canSee) lastKnownPlayerPos = player.GridPosition; // 능력을 쓰는 동안에도 눈으로는 좇는다
                         yield return StartCoroutine(routine);
                         yield break;
                     }
                 }
             }
 
-            // 이미 추적 중이면 시야 거리에 여유를 줘서, 감지 거리 경계에서 바로 놓치지 않게 한다.
-            bool canSee = CanSeePlayer(State == MonsterState.Hunting ? Data.detectRange + huntingSightBonus : Data.detectRange);
             int dist = GridUtils.ChebyshevDistance(GridPosition, player.GridPosition);
 
             switch (State)
@@ -319,6 +330,12 @@ namespace DungeonCore
         // ── 인지 ───────────────────────────────────────────────────────────
 
         [SerializeField] private int huntingSightBonus = 3; // 추적 중일 때 시야 거리 추가분
+
+        /// <summary>
+        /// 지금 플레이어가 보이는지. 이미 추적 중이면 시야 거리에 여유를 줘서, 감지 거리 경계에서 바로 놓치지 않게 한다.
+        /// </summary>
+        public bool SeesPlayer =>
+            CanSeePlayer(State == MonsterState.Hunting ? Data.detectRange + huntingSightBonus : Data.detectRange);
 
         /// <summary>range 안이고 벽에 가리지 않으면 true (체비셰프 거리, 플레이어 FOV와 같은 규칙).</summary>
         private bool CanSeePlayer(int range)
@@ -415,13 +432,11 @@ namespace DungeonCore
         private IEnumerator MeleeAttack()
         {
             LastActionTime = AttackTime;
-            UpdateFacing(player.GridPosition - GridPosition);
+            FacePlayer();
 
             // 플레이어 쪽으로 살짝 돌진(bump)
             yield return StartCoroutine(BumpToward(player.GridPosition - GridPosition));
-
-            if (spriteAnimator != null && Data.attackFrames != null && Data.attackFrames.Length > 0)
-                yield return StartCoroutine(spriteAnimator.PlayOnce(Data.attackFrames, Data.attackAnimSeconds));
+            yield return StartCoroutine(PlayAttackAnimation());
 
             var result = CombatResolver.Resolve(Combatant, player.Combatant);
             if (result.didHit)
@@ -439,10 +454,8 @@ namespace DungeonCore
         private IEnumerator RangedAttack()
         {
             LastActionTime = AttackTime;
-            UpdateFacing(player.GridPosition - GridPosition);
-
-            if (spriteAnimator != null && Data.attackFrames != null && Data.attackFrames.Length > 0)
-                yield return StartCoroutine(spriteAnimator.PlayOnce(Data.attackFrames, Data.attackAnimSeconds));
+            FacePlayer();
+            yield return StartCoroutine(PlayAttackAnimation());
 
             // 투사체가 날아가는 연출(도착하면 데미지)
             yield return StartCoroutine(FireProjectile(GridPosition, player.GridPosition));

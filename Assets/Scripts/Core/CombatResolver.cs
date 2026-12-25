@@ -46,9 +46,19 @@ namespace DungeonCore
             if (crit)
                 raw = Mathf.Max(raw + 1, Mathf.RoundToInt(raw * attacker.critMultiplier));
 
+            return ApplyArmor(raw, defender, crit, surprise);
+        }
+
+        /// <summary>
+        /// 회피 판정 없이 반드시 맞는 공격 (예고 범위공격처럼 자리를 옮겨서 피하는 것). 치명타도 없다.
+        /// </summary>
+        public static CombatResult ResolveUnavoidable(Combatant attacker, Combatant defender, float damageMultiplier) =>
+            ApplyArmor(Mathf.RoundToInt(RollDamage(attacker.attack) * damageMultiplier), defender);
+
+        private static CombatResult ApplyArmor(int raw, Combatant defender, bool crit = false, bool surprise = false)
+        {
             int armorRoll = Random.Range(0, Mathf.Max(0, defender.defense) + 1);
             int damage = Mathf.Max(1, raw - armorRoll);
-
             return new CombatResult(true, damage, crit, surprise, raw - damage);
         }
 
