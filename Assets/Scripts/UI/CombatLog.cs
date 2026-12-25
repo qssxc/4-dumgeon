@@ -5,7 +5,7 @@ namespace DungeonCore
     /// <summary>
     /// 전투 결과를 메시지 로그에 적는다. 피해는 종류와 상관없이 DamageEvents를 구독해 여기 한 곳에서 적으므로,
     /// 피해를 주는 쪽은 메시지를 따로 띄우지 않는다 (실제로 들어간 피해만, 처치 메시지보다 먼저 나온다).
-    /// 피해가 없어 이벤트도 없는 빗나감은 공격한 쪽이 PostPlayerMiss/PostMonsterMiss로 알린다.
+    /// 피해가 없어 이벤트도 없는 빗나감은 공격한 쪽이 PostPlayerMiss/PostMonsterMiss/PostAreaDodged로 알린다.
     /// </summary>
     public class CombatLog : MonoBehaviour
     {
@@ -53,5 +53,9 @@ namespace DungeonCore
         /// <summary>attacker가 플레이어를 공격했지만 빗나감.</summary>
         public static void PostMonsterMiss(MonsterController attacker) =>
             MessageLog.Post($"{attacker.Combatant.displayName}의 공격이 빗나갔다.");
+
+        /// <summary>플레이어가 attacker의 예고 범위공격에서 벗어남.</summary>
+        public static void PostAreaDodged(MonsterController attacker, string attackName) =>
+            MessageLog.Post($"{attacker.Combatant.displayName}의 {Josa.EulReul(attackName)} 피했다.");
     }
 }

@@ -41,6 +41,12 @@ namespace DungeonCore
         /// <summary>게임 시작 후 경과한 턴 수. 플레이어(입력 액터)가 행동할 때마다 1씩 증가.</summary>
         public int TurnCount { get; private set; }
 
+        /// <summary>
+        /// 지금 처리 중인 턴의 번호. 빠른 몬스터는 플레이어보다 먼저 행동하는데, 그때 TurnCount는 아직 지난 턴 값이다.
+        /// "다음 턴에" 일어날 일을 예약할 때는 이 값을 기준으로 센다.
+        /// </summary>
+        public int CurrentTurn { get; private set; }
+
         private void Awake()
         {
             Instance = this;
@@ -70,6 +76,7 @@ namespace DungeonCore
         private IEnumerator ProcessTurnRoutine()
         {
             State = TurnState.Processing;
+            CurrentTurn = TurnCount + 1;
 
             bool inputActorActed = false;
 
