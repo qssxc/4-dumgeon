@@ -1,6 +1,6 @@
 # TODO
 
-> 기준: `main` = `1482d6e 자연 회복 추가` 시점 코드/에셋 조사 결과 + 강화 시스템 브랜치 병합 반영. (2026-12-25 갱신)
+> 기준: `main` = `3d03dc4 병합: 보스용 예고 범위공격 방식` 시점 코드/에셋 조사 결과. (2026-12-26 갱신)
 > 🎨 = 디자인(아트/UI/기획 데이터) 작업 필요, 🛠 = 코드 작업 필요.
 > 🔀 = main에 아직 병합되지 않은 브랜치에 있는 내용 (아래 0번 참고).
 
@@ -12,7 +12,7 @@
 |---|---|---|
 | `claude/kenney-asset-usage-0fe4e6` | Kenney 타일 미리보기 (임시, 에디터 전용) | 병합용 아님. 1번 타일 결정 후 정리 |
 
-- [ ] 🛠 main 폴더의 커밋 안 된 변경 정리: `.gitignore`, `Packages/*`(playtest-telemetry 패키지), `Assets/sprite/Dungeon/`(Kenney 타일)
+- [ ] 🛠 main 폴더의 커밋 안 된 변경 정리: `Packages/*`(playtest-telemetry 패키지), `Assets/sprite/Dungeon/`(Kenney 타일)
 
 ---
 
@@ -41,7 +41,7 @@
 - [ ] Spike / Fire / Frost / Poison 4종 모두 `detectedSprite`, `triggeredSprite` 비어 있음
 
 ### 투사체·줍는 물건
-- [ ] 원거리 몬스터 투사체가 `projectileColor` 사각형 (`MonsterController.cs:466`) — `sprite/Monster/Duck/bullet.aseprite` 활용 가능
+- [ ] 원거리 몬스터 투사체가 `projectileColor` 사각형 (`MonsterController.cs:480`) — `sprite/Monster/Duck/bullet.aseprite` 활용 가능
   - [ ] 🛠 `MonsterData`에 `projectileSprite` 필드 추가 후 연결
 - [ ] 던진 아이템의 비행 연출 없음 — 대상 칸에 바로 효과 발동
 - [ ] 골드 더미 (`Items/GoldPickup.cs`) — 노란 사각형, 많을수록 크기만 커짐
@@ -91,7 +91,7 @@
 
 ### 설명 문구
 - [ ] 🛠 **아이템 `description`이 게임 화면 어디에도 표시되지 않음** → 인벤토리 툴팁부터 필요
-- [ ] 포션 12종, 장비 4종 `description` 비어 있음 (있는 것: 식량, 열쇠, 정화 주문서)
+- [ ] 포션 12종, 장비 4종 `description` 비어 있음 (있는 것: 식량, 열쇠, 정화·강화 주문서)
 
 ---
 
@@ -106,7 +106,7 @@
 
 ### uGUI지만 색 상수만 있는 화면
 - [ ] 인벤토리 (`UI/InventoryScreen.cs`, `UI/SlotView.cs`) — 슬롯 프레임, 선택/장착 표시, 아이템 툴팁, 주문서 대상 선택 모드의 가능/불가 구분
-- [ ] 저주/강화 표시 — 지금은 이름 글자("+1", "(저주)")뿐. 테두리 색 등 표현 방식 결정
+- [ ] 저주/강화 표시 — 지금은 이름 글자("+1", "미확인", "(2티어)", "(저주)")뿐. 테두리 색 등 표현 방식 결정
 - [ ] 특성 화면 (`UI/TalentScreen.cs`) — 특성 아이콘, 레벨 핍, 투자 버튼
 - [ ] HUD (`UI/PlayerHUD.cs`)
   - [ ] 🛠 **현재 층이 표시되지 않음** → 층 표시 추가
@@ -132,7 +132,7 @@
 ---
 
 ## 5. 🛠 기획·코드 (디자인 결정이 먼저 필요한 것)
-- [ ] 클래스 시작 스탯 `startingHP/Attack/Defense` **미사용** (`PlayerController.cs:142`) — 클래스별 수치 기획 후 반영
+- [ ] 클래스 시작 스탯 `startingHP/Attack/Defense` **미사용** (`PlayerController.cs:147`) — 클래스별 수치 기획 후 반영
 - [ ] 보스별 고유 패턴 — 지금은 수치만 큰 일반 몬스터. 예고 범위공격 방식(`AreaAttackAbility`)은 준비됨 → 보스별 공격 기획 후 에셋으로 추가
 - [ ] 몬스터 특수 능력 기획 — `MonsterAbility` 중 구현된 방식은 예고 범위공격뿐이고, 만들어 둔 능력 에셋은 0개
 - [ ] 신속 포션 에셋 (`HastePotionData` 코드는 있음) — 포션 12종이 외형 12종을 다 쓰고 있어 **외형도 1종 추가 필요**
