@@ -47,9 +47,12 @@ namespace DungeonCore
                 pauseMenu.OnToMenu += () => OnToMenu?.Invoke();
             }
 
-            // 화면 메시지 로그
+            // 화면 메시지 로그와, 거기에 전투 결과를 적는 CombatLog
             if (MessageLog.Instance == null)
-                gameObject.AddComponent<MessageLog>();
+            {
+                gameObject.AddComponent<MessageLog>().player = player;
+                gameObject.AddComponent<CombatLog>();
+            }
         }
 
         /// <summary>

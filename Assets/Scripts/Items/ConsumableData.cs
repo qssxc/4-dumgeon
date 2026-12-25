@@ -36,7 +36,7 @@ namespace DungeonCore
         /// <summary>target 타일로 던져져 깨졌을 때. 기본은 아무 효과 없음.</summary>
         public virtual void OnThrown(PlayerController thrower, Vector2Int target, ItemInstance item)
         {
-            MessageLog.Post($"{item.DisplayName}이(가) 깨졌지만 별 효과가 없다.");
+            MessageLog.Post($"{Josa.IGa(item.DisplayName)} 깨졌지만 별 효과가 없다.");
         }
 
         // 데이터가 0으로 비어 있어도 동작하도록 기본값 보정

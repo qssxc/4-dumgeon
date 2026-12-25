@@ -76,21 +76,18 @@ namespace DungeonCore
             switch (Data.type)
             {
                 case TrapType.Fire:
-                    Debug.Log($"{Data.trapName} 발동! 화염이 번진다.");
                     MessageLog.Post($"{Data.trapName} 발동! 화염이 번진다!", MessageLog.Bad);
                     if (TileEffectManager.Instance != null)
                         TileEffectManager.Instance.IgniteArea(GridPosition, Data.fireRadius, Data.fireDuration, player); // 밟은 사람이 촉발자
                     break;
 
                 case TrapType.Freeze:
-                    Debug.Log($"{Data.trapName} 발동! 냉기가 퍼진다.");
                     MessageLog.Post($"{Data.trapName} 발동! 냉기가 퍼진다!", MessageLog.Bad);
                     if (TileEffectManager.Instance != null)
                         TileEffectManager.Instance.FrostArea(GridPosition, Data.statusRadius, Data.statusDuration, player);
                     break;
 
                 case TrapType.Poison:
-                    Debug.Log($"{Data.trapName} 발동! 독기가 퍼진다.");
                     MessageLog.Post($"{Data.trapName} 발동! 독기가 퍼진다!", MessageLog.Bad);
                     if (TileEffectManager.Instance != null)
                         TileEffectManager.Instance.PoisonArea(GridPosition, Data.statusRadius,
@@ -98,8 +95,7 @@ namespace DungeonCore
                     break;
 
                 default: // Damage
-                    Debug.Log($"{Data.trapName} 발동! 플레이어가 {Data.damage} 피해.");
-                    MessageLog.Post($"{Data.trapName} 발동! {Data.damage} 피해!", MessageLog.Bad);
+                    MessageLog.Post($"{Data.trapName} 발동!", MessageLog.Bad); // 피해량은 CombatLog가 이어서 띄운다
                     player.TakeDamage(Data.damage, DamageSource.Trap(player));
                     break;
             }

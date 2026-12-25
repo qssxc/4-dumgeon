@@ -524,7 +524,7 @@ namespace DungeonCore
 
             MessageLog.Post($"지하 {currentDepth}/{maxDepth}층 진입", MessageLog.Highlight);
             if (currentBoss != null)
-                MessageLog.Post($"보스층! {currentBoss.Combatant.displayName}이(가) 계단을 지키고 있다.", MessageLog.Bad);
+                MessageLog.Post($"보스층! {Josa.IGa(currentBoss.Combatant.displayName)} 계단을 지키고 있다.", MessageLog.Bad);
             if (currentShopRoom != null)
                 MessageLog.Post("이 층 어딘가에 상점이 있다. (상품 위에서 E: 구매)", MessageLog.Highlight);
         }
@@ -602,7 +602,7 @@ namespace DungeonCore
             // 보스가 살아 있으면 계단이 잠겨 있다
             if (currentBoss != null && currentBoss.IsAlive)
             {
-                MessageLog.Post($"{currentBoss.Combatant.displayName}을(를) 쓰러뜨려야 계단이 열린다.", MessageLog.Bad);
+                MessageLog.Post($"{Josa.EulReul(currentBoss.Combatant.displayName)} 쓰러뜨려야 계단이 열린다.", MessageLog.Bad);
                 return;
             }
 

@@ -27,17 +27,23 @@ namespace DungeonCore
         /// <summary>피해를 촉발한 행위자. null이면 자연 발생(누구의 책임도 아님).</summary>
         public readonly ITurnActor Instigator;
         public readonly DamageKind Kind;
+        /// <summary>치명타였는지 (기습이면 항상 true). 직접 공격이 아니면 false.</summary>
+        public readonly bool IsCrit;
+        /// <summary>대상이 공격자를 인지하지 못한 채 맞았는지.</summary>
+        public readonly bool IsSurprise;
 
-        public DamageSource(ITurnActor instigator, DamageKind kind)
+        public DamageSource(ITurnActor instigator, DamageKind kind, CombatResult hit = default)
         {
             Instigator = instigator;
             Kind = kind;
+            IsCrit = hit.isCrit;
+            IsSurprise = hit.isSurprise;
         }
 
         public bool IsFromPlayer => Instigator is PlayerController;
 
-        public static DamageSource Melee(ITurnActor by) => new(by, DamageKind.Melee);
-        public static DamageSource Ranged(ITurnActor by) => new(by, DamageKind.Ranged);
+        public static DamageSource Melee(ITurnActor by, CombatResult hit = default) => new(by, DamageKind.Melee, hit);
+        public static DamageSource Ranged(ITurnActor by, CombatResult hit = default) => new(by, DamageKind.Ranged, hit);
         public static DamageSource Fire(ITurnActor by) => new(by, DamageKind.Fire);
         public static DamageSource Trap(ITurnActor by) => new(by, DamageKind.Trap);
         public static DamageSource Poison(ITurnActor by) => new(by, DamageKind.Poison);

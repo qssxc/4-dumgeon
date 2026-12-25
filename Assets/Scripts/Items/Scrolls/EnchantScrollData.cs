@@ -16,7 +16,7 @@ namespace DungeonCore
             target.enhanceLevel += AmountOr(1);
             target.isCursed = false;
             target.RevealEquipment();
-            MessageLog.Post($"{target.DisplayName}이(가) 빛나며 강해졌다.{(wasCursed ? " 저주도 풀렸다." : "")}", MessageLog.Good);
+            MessageLog.Post($"{Josa.IGa(target.DisplayName)} 빛나며 강해졌다.{(wasCursed ? " 저주도 풀렸다." : "")}", MessageLog.Good);
         }
     }
 }

@@ -99,6 +99,9 @@ namespace DungeonCore
         private Vector2Int pendingThrowTarget;   // 던질 목표 타일
         private ItemInstance pendingDropItem;    // 버릴 아이템
 
+        // 잠겼다고 방금 알려 준 문. 턴을 쓰지 않는 안내라 방향키를 누르고 있으면 매 프레임 반복되므로, 키를 뗄 때까지 한 번만 알린다
+        private Vector2Int? notifiedLockedDoor;
+
         // --- ITurnActor ---
         public int Speed => Mathf.RoundToInt((100 + (Combatant?.SpeedBonus ?? 0) + (Talents?.SpeedBonus ?? 0))
                                              * (Combatant?.Status.SpeedMultiplier ?? 1f)); // 둔화 스택만큼 감속
@@ -264,7 +267,8 @@ namespace DungeonCore
 
             // 키보드 이동(홀드) - 누르는 즉시 자동 이동을 취소하고 수동 조작 우선
             Vector2Int dir = ReadDirectionInput();
-            if (dir != Vector2Int.zero)
+            if (dir == Vector2Int.zero) notifiedLockedDoor = null;
+            else
             {
                 autoPath.Clear();
                 TryDecideAction(dir);
@@ -310,7 +314,7 @@ namespace DungeonCore
         }
 
         /// <summary>키 입력을 가져가는 화면(인벤토리, 특성, 개발 콘솔)이 열려 있는지.</summary>
-        private bool IsScreenOpen =>
+        public bool IsScreenOpen =>
             DevConsole.IsOpen
             || (inventoryScreen != null && inventoryScreen.IsOpen)
             || (talentScreen != null && talentScreen.IsOpen);
@@ -406,7 +410,7 @@ namespace DungeonCore
             var item = Inventory.Items[slotIndex];
             if (!item.data.throwable)
             {
-                Debug.Log($"{item.DisplayName}은(는) 던질 수 없다");
+                MessageLog.Post($"{Josa.EunNeun(item.DisplayName)} 던질 수 없다.", MessageLog.Bad);
                 return;
             }
 
@@ -416,10 +420,10 @@ namespace DungeonCore
                 return;
             }
 
-            Debug.Log($"{item.DisplayName} 던지기 - 목표 타일을 클릭하세요 (우클릭/ESC 취소)");
+            MessageLog.Post($"{item.DisplayName}: 던질 곳을 클릭 (우클릭/ESC: 취소)", MessageLog.Highlight);
             throwTargeting.BeginAiming(
                 onConfirm: target => OnThrowConfirmed(item, target),
-                onCancel: () => Debug.Log("던지기 취소"));
+                onCancel: () => MessageLog.Post("던지기를 그만두었다."));
         }
 
         /// <summary>조준 확정 - 던지기를 대기 액션으로 등록만 하고, 실제 실행은 TakeTurn에서.</summary>
@@ -476,7 +480,7 @@ namespace DungeonCore
             if (item.NeedsItemTarget)
             {
                 item.Identify(); // 읽는 순간 정체가 드러남 (취소해도 이미 알게 됨)
-                MessageLog.Post($"{item.DisplayName}을(를) 읽었다.");
+                MessageLog.Post($"{Josa.EulReul(item.DisplayName)} 읽었다.");
 
                 bool anyTarget = false;
                 foreach (var candidate in Inventory.Items)
@@ -530,7 +534,7 @@ namespace DungeonCore
             tile = GridPosition;
             if (item.isCursed && Equipment.IsEquipped(item))
             {
-                MessageLog.Post($"{item.DisplayName}은(는) 저주받아 벗을 수 없으니 버릴 수도 없다!", MessageLog.Bad);
+                MessageLog.Post($"{Josa.EunNeun(item.DisplayName)} 저주받아 벗을 수 없으니 버릴 수도 없다!", MessageLog.Bad);
                 return false;
             }
 
@@ -617,7 +621,9 @@ namespace DungeonCore
             {
                 if (FindKey() == null)
                 {
-                    MessageLog.Post("문이 잠겨 있다. 열쇠가 필요하다.", MessageLog.Bad);
+                    if (notifiedLockedDoor != target)
+                        MessageLog.Post("문이 잠겨 있다. 열쇠가 필요하다.", MessageLog.Bad);
+                    notifiedLockedDoor = target;
                     return;
                 }
                 pendingAction = ActionType.Unlock;
@@ -694,17 +700,12 @@ namespace DungeonCore
                             int finalDamage = Talents != null ? Talents.ModifyDamage(result.damage, info) : result.damage;
                             target.HasBeenHitByPlayer = true;
 
-                            if (result.isSurprise)
-                                MessageLog.Post($"기습! {target.Combatant.displayName}에게 {finalDamage} 피해", MessageLog.Highlight);
-                            else if (result.isCrit)
-                                MessageLog.Post($"치명타! {target.Combatant.displayName}에게 {finalDamage} 피해", MessageLog.Highlight);
-
-                            // 처치 시 보상은 DamageEvents.Killed 구독(HandleKill)에서 처리
-                            target.TakeDamage(finalDamage, DamageSource.Melee(this));
+                            // 피해 메시지는 CombatLog가, 처치 보상은 DamageEvents.Killed 구독(HandleKill)이 처리
+                            target.TakeDamage(finalDamage, DamageSource.Melee(this, result));
                         }
                         else
                         {
-                            Debug.Log("플레이어의 공격이 빗나감");
+                            CombatLog.PostPlayerMiss(target);
                         }
                     }
                     break;
@@ -724,7 +725,7 @@ namespace DungeonCore
                         string keyName = key.DisplayName;
                         Inventory.Remove(key, 1);
                         door.Unlock();
-                        MessageLog.Post($"{keyName}로 잠긴 문을 열었다.", MessageLog.Good);
+                        MessageLog.Post($"{Josa.EuroRo(keyName)} 잠긴 문을 열었다.", MessageLog.Good);
                     }
                     break;
 
@@ -819,7 +820,7 @@ namespace DungeonCore
             int price = pickup.Price;
             if (!Inventory.TryAdd(pickup.Item))
             {
-                MessageLog.Post("인벤토리가 가득 찼습니다.", MessageLog.Bad);
+                MessageLog.Post("인벤토리가 가득 찼다.", MessageLog.Bad);
                 return true;
             }
 
@@ -856,14 +857,12 @@ namespace DungeonCore
             int quantity = pickup.Item.quantity; // TryAdd가 가진 묶음에 합친 만큼 줄이므로 미리 적어 둔다
             if (Inventory.TryAdd(pickup.Item))
             {
-                Debug.Log($"{pickup.Item.DisplayName} 획득 (x{quantity})");
                 MessageLog.Post($"획득: {pickup.Item.DisplayName} (x{quantity})", MessageLog.Good);
                 Destroy(pickup.gameObject);
             }
             else
             {
-                Debug.Log("인벤토리가 가득 차서 주울 수 없습니다.");
-                MessageLog.Post("인벤토리가 가득 찼습니다.", MessageLog.Bad);
+                MessageLog.Post("인벤토리가 가득 찼다.", MessageLog.Bad);
             }
         }
 
@@ -889,7 +888,6 @@ namespace DungeonCore
             if (e.Victim is not MonsterController victim) return;
 
             string how = e.Source.Kind == DamageKind.Melee ? "" : $" [{KindLabel(e.Source.Kind)}]";
-            Debug.Log($"{victim.Combatant.displayName} 처치!{how}");
             MessageLog.Post($"처치: {victim.Combatant.displayName}{how} (+{victim.Data.xpReward} XP)", MessageLog.Good);
             Progression.AddXP(victim.Data.xpReward);
             Talents?.DispatchKill(victim); // 처치 특성(IKillTalent) - 처치 시 회복 등
@@ -984,7 +982,6 @@ namespace DungeonCore
             int dmg = status.TickVenom(out var source);
             if (dmg <= 0) return;
 
-            MessageLog.Post($"맹독이 퍼진다! {dmg} 피해", MessageLog.Bad);
             TakeDamage(dmg, source);
             if (IsAlive && !status.IsVenomed)
                 MessageLog.Post("맹독이 모두 빠졌다.", MessageLog.Good);
