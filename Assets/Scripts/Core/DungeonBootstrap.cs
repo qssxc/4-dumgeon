@@ -64,6 +64,11 @@ namespace DungeonCore
         private MonsterRespawner respawner; // 이번 층의 재출현 담당 (보스층은 null)
         private DungeonRandom spawnRng;     // 이번 층의 스폰 난수열 (재출현도 이어서 쓴다)
 
+        [Header("던전 테마")]
+        [Tooltip("층 구간별 던전 그림. 각 테마의 시작 층(minDepth)부터 다음 테마 전까지 쓴다. 비어 있는 그림은 색 사각형으로 표시.")]
+        [SerializeField] private List<DungeonThemeData> themes = new();
+        private DungeonThemeData currentTheme; // 이번 층의 테마 (해당하는 테마가 없으면 null)
+
         [Header("시야 (Fog of War)")]
         [Tooltip("플레이어가 볼 수 있는 반경(칸). 0 이하면 fog of war를 끈다.")]
         [SerializeField] private int visionRadius = 7;
@@ -361,8 +366,9 @@ namespace DungeonCore
                 devConsole.Print("상태이상 해제");
             });
 
-            devConsole.RegisterCommand("depth", "현재 층 번호 출력", _ =>
-                devConsole.Print($"현재 층: {currentDepth}/{maxDepth}{(IsBossFloor(currentDepth) ? " (보스층)" : "")}"));
+            devConsole.RegisterCommand("depth", "현재 층 번호와 테마 출력", _ =>
+                devConsole.Print($"현재 층: {currentDepth}/{maxDepth}{(IsBossFloor(currentDepth) ? " (보스층)" : "")}, " +
+                    $"테마: {(currentTheme != null ? currentTheme.themeName : "없음")}"));
 
             devConsole.RegisterCommand("seed", "seed 출력. 예: seed 1234 (판 seed를 바꾸고 현재 층을 다시 생성)", args =>
             {
@@ -451,12 +457,14 @@ namespace DungeonCore
 
             var rendererGO = new GameObject("DungeonRenderer");
             var renderer = rendererGO.AddComponent<DungeonRenderer>();
-            renderer.Render(dungeon);
+            currentTheme = DungeonThemeData.ForDepth(themes, currentDepth);
+            renderer.Render(dungeon, currentTheme);
             currentRendererGO = rendererGO;
 
             // 잠긴 문은 일반 문과 별개 오브젝트로 그 위에 겹쳐 놓는다 (렌더러와 함께 정리되도록 자식으로)
+            var lockedDoorSprite = currentTheme != null ? currentTheme.lockedDoorSprite : null;
             foreach (var lockedDoor in dungeon.LockedDoors)
-                LockedDoorController.Create(lockedDoor, dungeon.Map, lockedDoorColor, rendererGO.transform);
+                LockedDoorController.Create(lockedDoor, dungeon.Map, lockedDoorSprite, lockedDoorColor, rendererGO.transform);
 
             Vector2Int playerStart = dungeon.Entrance.Center;
 
@@ -796,9 +804,11 @@ namespace DungeonCore
                 .FirstOrDefault();
         }
 
-        /// <summary>상점 방 바닥을 전용 색으로 칠해 멀리서도 알아볼 수 있게 (문 칸은 제외).</summary>
+        /// <summary>상점 방 바닥을 테마의 상점 바닥 그림이나 전용 색으로 바꿔 멀리서도 알아볼 수 있게 (문 칸은 제외).</summary>
         private void TintShopRoom(DungeonRenderer renderer, GeneratedDungeon dungeon, Room room)
         {
+            var shopFloorSprite = currentTheme != null ? currentTheme.shopFloorSprite : null;
+
             for (int x = room.Bounds.xMin; x < room.Bounds.xMax; x++)
             for (int y = room.Bounds.yMin; y < room.Bounds.yMax; y++)
             {
@@ -807,8 +817,9 @@ namespace DungeonCore
                 if (dungeon.Doors.Any(d => d.Position == pos)) continue;
                 if (!renderer.TileVisuals.TryGetValue(pos, out var visuals) || visuals.Count == 0) continue;
                 var floor = visuals[0]; // 첫 번째가 바닥 타일
-                floor.baseColor = shopFloorColor;
-                floor.renderer.color = shopFloorColor;
+                if (shopFloorSprite != null) floor.renderer.sprite = shopFloorSprite;
+                floor.baseColor = shopFloorSprite != null ? Color.white : shopFloorColor;
+                floor.renderer.color = floor.baseColor;
             }
         }
 

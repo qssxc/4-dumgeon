@@ -21,25 +21,26 @@ namespace DungeonCore
         private SpriteRenderer spriteRenderer;
         private Color color;
 
-        public static LockedDoorController Create(LockedDoor door, DungeonMap map, Color color, Transform parent)
+        /// <summary>sprite가 null이면 fallbackColor 사각형으로 표시한다.</summary>
+        public static LockedDoorController Create(LockedDoor door, DungeonMap map, Sprite sprite, Color fallbackColor, Transform parent)
         {
             var go = new GameObject("LockedDoor");
             go.transform.SetParent(parent, false);
             var c = go.AddComponent<LockedDoorController>();
-            c.Init(door, map, color);
+            c.Init(door, map, sprite, fallbackColor);
             return c;
         }
 
-        private void Init(LockedDoor door, DungeonMap dungeonMap, Color doorColor)
+        private void Init(LockedDoor door, DungeonMap dungeonMap, Sprite sprite, Color fallbackColor)
         {
             GridPosition = door.Position;
             Guards = door.Guards;
             map = dungeonMap;
-            color = doorColor;
+            color = sprite != null ? Color.white : fallbackColor;
             transform.position = GridUtils.GridToWorld(GridPosition);
 
             spriteRenderer = gameObject.AddComponent<SpriteRenderer>();
-            spriteRenderer.sprite = SpriteUtils.GetSharedWhiteSquare();
+            spriteRenderer.sprite = sprite != null ? sprite : SpriteUtils.GetSharedWhiteSquare();
             spriteRenderer.color = color;
             spriteRenderer.sortingOrder = 2; // 바닥(0)·일반 문(1) 위, 아이템(3)·액터 아래
 
