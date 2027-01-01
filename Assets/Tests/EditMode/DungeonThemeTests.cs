@@ -37,6 +37,18 @@ namespace DungeonCore.Tests
             return sprite;
         }
 
+        [Test]
+        public void DoorSprites_FollowTheWallTheDoorIsIn()
+        {
+            var sprites = new DoorSprites { front = NewSprite(), side = NewSprite() };
+            var door = Vector2Int.one;
+            DungeonMap Passage(Vector2Int dir) => new DungeonMap(3, 3, new HashSet<Vector2Int> { door - dir, door, door + dir });
+
+            Assert.AreSame(sprites.front, sprites.At(Passage(Vector2Int.up), door), "위아래로 지나는 문은 정면");
+            Assert.AreSame(sprites.side, sprites.At(Passage(Vector2Int.right), door), "좌우로 지나는 문은 측면");
+            Assert.IsNull(default(DoorSprites).At(Passage(Vector2Int.right), door), "그림이 없으면 null");
+        }
+
         private static List<DungeonThemeData> ThemeAssets() =>
             AssetDatabase.FindAssets("t:DungeonThemeData")
                 .Select(AssetDatabase.GUIDToAssetPath)

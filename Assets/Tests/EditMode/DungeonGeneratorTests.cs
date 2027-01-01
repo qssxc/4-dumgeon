@@ -187,6 +187,29 @@ namespace DungeonCore.Tests
         }
 
         [Test]
+        public void Doors_PassStraightThroughAWall_SoTheirSpriteDirectionIsClear()
+        {
+            int front = 0, side = 0;
+            ForEachSample(d =>
+            {
+                foreach (var door in d.Doors)
+                {
+                    var pos = door.Position;
+                    bool isSide = DoorSprites.IsSide(d.Map, pos);
+                    if (isSide) side++; else front++;
+
+                    var through = isSide ? Vector2Int.right : Vector2Int.up;
+                    var along = isSide ? Vector2Int.up : Vector2Int.right;
+                    if (!d.Map.IsFloor(pos + through) || !d.Map.IsFloor(pos - through)) return $"문 {pos}의 앞뒤가 막힘";
+                    if (d.Map.IsFloor(pos + along) || d.Map.IsFloor(pos - along)) return $"문 {pos}의 옆이 벽이 아님";
+                }
+                return null;
+            });
+            Assert.Greater(front, 0, "정면 문이 없음");
+            Assert.Greater(side, 0, "측면 문이 없음");
+        }
+
+        [Test]
         public void FloorTiles_StayInsideMapInterior()
         {
             ForEachSample(d =>

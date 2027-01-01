@@ -15,8 +15,16 @@ MonoBehaviour:
   themeName: "\uD759 \uB3D9\uAD74"
   minDepth: 1
   floorSprites: []
-  wallSprite: {fileID: 0}
+  wallTile: {fileID: 11400000, guid: 61d3aa61c0818d748b978ee921f604ef, type: 2}
   shopFloorSprite: {fileID: 0}
-  doorSprite: {fileID: 0}
-  lockedDoorSprite: {fileID: 0}
+  door:
+    front: {fileID: 0}
+    side: {fileID: 0}
+  openDoor:
+    front: {fileID: 0}
+    side: {fileID: 0}
+  lockedDoor:
+    front: {fileID: 0}
+    side: {fileID: 0}
   stairsSprite: {fileID: 0}
+  lockedStairsSprite: {fileID: 0}

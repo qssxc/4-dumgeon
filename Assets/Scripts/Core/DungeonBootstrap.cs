@@ -127,7 +127,7 @@ namespace DungeonCore
         [Header("캐릭터 선택 (시연용)")]
         [SerializeField] private System.Collections.Generic.List<CharacterClassData> characterClasses = new();
 
-        private GameObject currentRendererGO;
+        private DungeonRenderer currentRenderer;
         private PlayerController currentPlayer;
         private Vector2Int currentStairsPos;
         private int currentDepth = 1;
@@ -444,7 +444,7 @@ namespace DungeonCore
             currentMap = dungeon.Map;
 
             // 이전 층 정리 (렌더러 오브젝트 + 몬스터 + 아이템 + 함정 전부)
-            if (currentRendererGO != null) Destroy(currentRendererGO);
+            if (currentRenderer != null) Destroy(currentRenderer.gameObject);
             MonsterController.DestroyAll();
             ItemPickup.DestroyAll();
             GoldPickup.DestroyAll();
@@ -455,16 +455,16 @@ namespace DungeonCore
             MonsterController.FloorScaling = MonsterDepthScaling.ForDepth(monsterScaling, currentDepth);
             ItemPickup.Prefab = itemPickupPrefab;     // 플레이어가 아이템을 버릴 때 사용
 
-            var rendererGO = new GameObject("DungeonRenderer");
-            var renderer = rendererGO.AddComponent<DungeonRenderer>();
+            var renderer = new GameObject("DungeonRenderer").AddComponent<DungeonRenderer>();
             currentTheme = DungeonThemeData.ForDepth(themes, currentDepth);
             renderer.Render(dungeon, currentTheme);
-            currentRendererGO = rendererGO;
+            currentRenderer = renderer;
 
             // 잠긴 문은 일반 문과 별개 오브젝트로 그 위에 겹쳐 놓는다 (렌더러와 함께 정리되도록 자식으로)
-            var lockedDoorSprite = currentTheme != null ? currentTheme.lockedDoorSprite : null;
+            var lockedDoorSprites = currentTheme != null ? currentTheme.lockedDoor : default;
             foreach (var lockedDoor in dungeon.LockedDoors)
-                LockedDoorController.Create(lockedDoor, dungeon.Map, lockedDoorSprite, lockedDoorColor, rendererGO.transform);
+                LockedDoorController.Create(lockedDoor, dungeon.Map, lockedDoorSprites.At(dungeon.Map, lockedDoor.Position),
+                    lockedDoorColor, renderer.transform);
 
             Vector2Int playerStart = dungeon.Entrance.Center;
 
@@ -541,7 +541,7 @@ namespace DungeonCore
         private void SetupFog(DungeonMap map, DungeonRenderer renderer)
         {
             currentFog = visionRadius > 0
-                ? new FogOfWar(map, currentPlayer, renderer.TileVisuals, visionRadius)
+                ? new FogOfWar(map, currentPlayer, visionRadius, FogLayer.Create(map, renderer.transform)) // 안개는 렌더러와 함께 정리된다
                 : null; // 0 이하면 fog 비활성화(전체가 항상 보임)
 
             // 턴이 끝날 때마다(= 플레이어가 행동할 때마다) 탐지+시야 갱신. 구독은 최초 1회만.
@@ -561,13 +561,22 @@ namespace DungeonCore
             RefreshView();
         }
 
-        /// <summary>함정 탐지 → 시야 재계산. (함정 탐지는 fog 사용 여부와 무관하게 동작)</summary>
+        /// <summary>함정 탐지 → 시야 재계산 → 문과 계단의 모습. (함정 탐지는 fog 사용 여부와 무관하게 동작)</summary>
         private void RefreshView()
         {
-            if (currentMap != null && currentPlayer != null)
-                TrapController.RunDetection(currentPlayer.GridPosition, currentMap, trapDetectionRadius);
+            if (currentMap == null || currentPlayer == null) return;
+            TrapController.RunDetection(currentPlayer.GridPosition, currentMap, trapDetectionRadius);
             currentFog?.Recompute();
+
+            // 안 보이는 몬스터가 선 문은 닫힌 채로 둔다. 열면 숨은 몬스터가 거기 있다는 것이 드러난다
+            var occupied = MonsterController.All.Where(m => m.IsAlive && m.IsSeen).Select(m => m.GridPosition).ToHashSet();
+            occupied.Add(currentPlayer.GridPosition);
+            currentRenderer.ShowDoors(occupied);
+            currentRenderer.ShowStairs(StairsLocked);
         }
+
+        /// <summary>보스가 살아 있으면 계단이 잠겨 있다.</summary>
+        private bool StairsLocked => currentBoss != null && currentBoss.IsAlive;
 
         private void SpawnTraps(SpawnPlan plan, DungeonRandom rng)
         {
@@ -607,8 +616,7 @@ namespace DungeonCore
         {
             if (currentPlayer.GridPosition != currentStairsPos) return;
 
-            // 보스가 살아 있으면 계단이 잠겨 있다
-            if (currentBoss != null && currentBoss.IsAlive)
+            if (StairsLocked)
             {
                 MessageLog.Post($"{Josa.EulReul(currentBoss.Combatant.displayName)} 쓰러뜨려야 계단이 열린다.", MessageLog.Bad);
                 return;
@@ -815,11 +823,8 @@ namespace DungeonCore
                 var pos = new Vector2Int(x, y);
                 if (!dungeon.Map.IsFloor(pos)) continue; // ㄱ자·원형처럼 영역을 꽉 채우지 않는 방의 벽
                 if (dungeon.Doors.Any(d => d.Position == pos)) continue;
-                if (!renderer.TileVisuals.TryGetValue(pos, out var visuals) || visuals.Count == 0) continue;
-                var floor = visuals[0]; // 첫 번째가 바닥 타일
-                if (shopFloorSprite != null) floor.renderer.sprite = shopFloorSprite;
-                floor.baseColor = shopFloorSprite != null ? Color.white : shopFloorColor;
-                floor.renderer.color = floor.baseColor;
+                if (shopFloorSprite != null) renderer.SetFloor(pos, shopFloorSprite, Color.white);
+                else renderer.SetFloor(pos, currentTheme != null ? currentTheme.FloorSpriteAt(pos) : null, shopFloorColor);
             }
         }
 
