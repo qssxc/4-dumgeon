@@ -92,13 +92,14 @@ namespace DungeonCore
         {
             var go = new GameObject("WarningTile");
             go.transform.SetParent(transform);
-            // 계단·장판과 같은 층(2)이지만 카메라에 조금 더 가까워 그 위에 그려진다. 아이템(3)과 액터(4~5)는 가리지 않는다
-            go.transform.position = GridUtils.GridToWorld(pos) + Vector3.back * 0.1f;
+            go.transform.position = GridUtils.GridToWorld(pos);
             go.transform.localScale = Vector3.one * (GridUtils.CellSize * TileScale);
 
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = GetFrameSprite();
             sr.color = Color.clear;
+            // 안개(0) 위라 시야 경계에서도 테두리가 흐려지지 않는다 (안 보이는 칸은 ApplyVisibility가 끈다).
+            // 아이템(3)과 액터(4~5)는 가리지 않는다
             sr.sortingOrder = 2;
             return sr;
         }

@@ -195,6 +195,7 @@ namespace DungeonCore
         public void FlashHit() => hitFlash?.Flash();
 
         private bool isSeen = true; // fog 기준 현재 보이는지. 안 보이면 이동 애니메이션을 건너뛴다.
+        public bool IsSeen => isSeen;
 
         /// <summary>fog of war: 시야 밖이면 스프라이트와 체력바를 숨긴다(행동 로직은 계속 돈다).</summary>
         public void SetSeen(bool seen)
@@ -746,6 +747,7 @@ namespace DungeonCore
             // 순회 중 리스트가 변경되므로 복사본으로 순회
             foreach (var monster in new List<MonsterController>(all))
                 Destroy(monster.gameObject);
+            all.Clear(); // 실제 파괴는 프레임 끝이라, 그 사이에 만들어지는 새 층에서 이전 층 몬스터가 보이지 않게 바로 비운다
         }
     }
 }

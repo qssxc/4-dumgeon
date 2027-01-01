@@ -6,7 +6,7 @@ namespace DungeonCore
     /// <summary>
     /// 바닥에 숨어 있는 함정의 월드 표현. 상태는 세 단계:
     ///   Hidden    - 바닥과 구분 안 됨(렌더러 꺼서 안 보임)
-    ///   Detected  - 플레이어가 근처(탐지 반경)에서 시야로 발견 → 표시됨. 지형처럼 기억된다.
+    ///   Detected  - 플레이어가 근처(탐지 반경)에서 시야로 발견 → 표시됨. 안개 밑에 그려져 지형처럼 기억된다.
     ///   Triggered - 밟아서 발동됨 → 터진 자국만 남고 더는 작동 안 함.
     ///
     /// 발동 시점: PlayerController가 이동을 마친 직후 FindAt(pos)?.OnSteppedOn(player) 호출.
@@ -33,7 +33,7 @@ namespace DungeonCore
             transform.position = GridUtils.GridToWorld(pos);
 
             spriteRenderer = GetComponent<SpriteRenderer>();
-            spriteRenderer.sortingOrder = 1; // 바닥 위, 아이템/액터 아래
+            spriteRenderer.sortingOrder = -3; // 바닥(-4) 위, 안개(0) 아래
             spriteRenderer.enabled = false;  // 처음엔 숨김
             RefreshVisual();
 
@@ -101,7 +101,7 @@ namespace DungeonCore
             }
         }
 
-        // 흰 사각형 스프라이트 + 색 틴트 방식(바닥 렌더러의 fog 처리와 동일).
+        // 흰 사각형 스프라이트 + 색 틴트 방식(바닥 렌더러와 동일).
         // 커스텀 스프라이트가 지정되면 아트가 그대로 나오도록 틴트는 흰색 기준.
         private Sprite SpriteForState() => CurrentState == State.Triggered
             ? (Data.triggeredSprite != null ? Data.triggeredSprite : SpriteUtils.GetSharedWhiteSquare())
@@ -114,37 +114,13 @@ namespace DungeonCore
             return Data.detectedSprite != null ? Color.white : Data.detectedColor;
         }
 
-        /// <summary>현재 상태의 스프라이트/색을 "보이는" 기준으로 적용. 밝기 조절은 fog가 덮어씀.</summary>
+        /// <summary>현재 상태의 스프라이트/색을 적용. 미탐지 함정은 숨긴 채로 둔다(바닥처럼 보임).</summary>
         private void RefreshVisual()
         {
             if (spriteRenderer == null || CurrentState == State.Hidden) return;
             spriteRenderer.sprite = SpriteForState();
             spriteRenderer.color = BaseDisplayColor();
-            spriteRenderer.enabled = true; // fog가 켜져 있으면 다음 Recompute에서 다시 조절함
-        }
-
-        /// <summary>
-        /// fog of war 적용. 미탐지 함정은 항상 숨김(바닥처럼 보임).
-        /// 탐지·발동된 함정은 지형처럼 취급: 보이면 원색, 기억(explored)이면 어둡게, 아니면 숨김.
-        /// </summary>
-        public void ApplyVisibility(bool visibleNow, bool explored, float exploredDim)
-        {
-            if (spriteRenderer == null) return;
-
-            if (CurrentState == State.Hidden)
-            {
-                spriteRenderer.enabled = false; // 아직 못 찾은 함정은 안 보임
-                return;
-            }
-
-            bool seen = visibleNow || explored;
-            spriteRenderer.enabled = seen;
-            if (!seen) return;
-
-            Color c = BaseDisplayColor();
-            spriteRenderer.color = visibleNow
-                ? c
-                : new Color(c.r * exploredDim, c.g * exploredDim, c.b * exploredDim, c.a);
+            spriteRenderer.enabled = true;
         }
 
         /// <summary>레벨 전환 시 현재 층의 함정을 전부 정리.</summary>

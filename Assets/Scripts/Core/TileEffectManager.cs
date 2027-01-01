@@ -327,8 +327,9 @@ namespace DungeonCore
                 TileEffectType.Paralytic => paralyticColor,
                 _ => fireColor,
             };
-            // 바닥/문보다 위, 액터보다는 아래. 가스류(독/마비)는 화염/냉기 위에 겹쳐 보이도록 한 칸 위.
-            sr.sortingOrder = type == TileEffectType.Poison || type == TileEffectType.Paralytic ? 3 : 2;
+            // 바닥/문보다 위, 안개(0)보다 아래 - 지형처럼 안 보이는 칸에서는 어두워지거나 가려진다.
+            // 가스류(독/마비)는 화염/냉기 위에 겹쳐 보이도록 한 칸 위.
+            sr.sortingOrder = type == TileEffectType.Poison || type == TileEffectType.Paralytic ? -1 : -2;
             return go;
         }
 
