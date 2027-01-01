@@ -555,6 +555,7 @@ MonoBehaviour:
   entranceSafeRadius: 4
   themes:
   - {fileID: 11400000, guid: abf1c2bc68da45a19275248cefa1f864, type: 2}
+  - {fileID: 11400000, guid: dc84fa6595044063831d6f21f13c4238, type: 2}
   - {fileID: 11400000, guid: a98f891c6dc14c299920f12f6961bb73, type: 2}
   - {fileID: 11400000, guid: 0c9ba57b720348daae29081c39b61dad, type: 2}
   - {fileID: 11400000, guid: 6a66ba7c8b244a8c97906aee9d5e31fc, type: 2}
