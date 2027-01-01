@@ -98,11 +98,12 @@ namespace DungeonCore.Tests
                     Assert.Less(tiles.Count(t => theme.FloorSpriteAt(t) == theme.FloorSpriteAt(t + dir * shift)) / (float)tiles.Count, 0.45f, $"{dir} {shift}칸마다 반복됨");
         }
 
-        [TestCase(1, 5, "Theme1_DirtCave")]
+        [TestCase(1, 4, "Theme1_DirtCave")]
+        [TestCase(5, 5, "Theme1_DirtCave_Boss")]
         [TestCase(6, 10, "Theme2_StonePrison")]
         [TestCase(11, 15, "Theme3_SandRuins")]
         [TestCase(16, 20, "Theme4_Temple")]
-        public void ThemeAssets_CoverEachBossSection(int from, int to, string expected)
+        public void ThemeAssets_CoverEveryFloor(int from, int to, string expected)
         {
             for (int depth = from; depth <= to; depth++)
                 Assert.AreEqual(expected, DungeonThemeData.ForDepth(ThemeAssets(), depth).name, $"{depth}층");

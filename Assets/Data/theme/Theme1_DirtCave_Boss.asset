@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 575f76bd82cc4991b6eabb4741cb02c3, type: 3}
+  m_Name: Theme1_DirtCave_Boss
+  m_EditorClassIdentifier: Dungeon.Generation::DungeonCore.DungeonThemeData
+  themeName: "\uD759 \uB3D9\uAD74 \uBCF4\uC2A4\uCE35"
+  minDepth: 5
+  floorSprites: []
+  wallTile: {fileID: 11400000, guid: 50dc6ead3f0b4a1eb8c098f272966adc, type: 2}
+  shopFloorSprite: {fileID: 0}
+  door:
+    front: {fileID: 0}
+    side: {fileID: 0}
+  openDoor:
+    front: {fileID: 0}
+    side: {fileID: 0}
+  lockedDoor:
+    front: {fileID: 0}
+    side: {fileID: 0}
+  stairsSprite: {fileID: 0}
+  lockedStairsSprite: {fileID: 0}
